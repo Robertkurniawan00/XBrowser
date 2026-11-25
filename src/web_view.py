@@ -48,6 +48,7 @@ class BrowserWebPage(QWebEnginePage):
         ws.setAttribute(QWebEngineSettings.WebAttribute.WebRTCPublicInterfacesOnly, True)
         ws.setAttribute(QWebEngineSettings.WebAttribute.DnsPrefetchEnabled, False)
         ws.setAttribute(QWebEngineSettings.WebAttribute.HyperlinkAuditingEnabled, False)
+        self.certificateError.connect(self._on_certificate_error)
 
     def acceptNavigationRequest(self, url: QUrl, nav_type: QWebEnginePage.NavigationType, is_main_frame: bool) -> bool:
         url_str = url.toString()
@@ -141,7 +142,7 @@ class BrowserWebPage(QWebEnginePage):
         val, ok = QInputDialog.getText(self.view(), title, msg, text=defaultValue)
         return (val, ok)
 
-    def certificateError(self, error) -> bool:
+    def _on_certificate_error(self, error) -> None:
         host = error.url().host()
         is_local = (
             host in ('localhost', '127.0.0.1', '::1')
@@ -151,8 +152,8 @@ class BrowserWebPage(QWebEnginePage):
         )
         if is_local:
             error.acceptCertificate()
-            return True
-        return super().certificateError(error)
+        else:
+            error.rejectCertificate()
 
 
 class BrowserWebView(QWebEngineView):

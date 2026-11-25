@@ -1,4 +1,4 @@
-// XBrowser Real High-Performance Universal Dark Mode Engine
+// XBrowser Real High-Performance Universal Dark Mode Engine v1.4.0
 (function() {
     'use strict';
     function applyDarkMode() {
@@ -6,8 +6,7 @@
         document.documentElement.setAttribute('data-theme', 'dark');
         document.documentElement.setAttribute('data-color-mode', 'dark');
         document.documentElement.style.colorScheme = 'dark';
-        
-        // Ensure body background is dark
+
         if (document.body) {
             const bodyBg = window.getComputedStyle(document.body).backgroundColor;
             if (bodyBg === 'rgba(0, 0, 0, 0)' || bodyBg === 'rgb(255, 255, 255)' || bodyBg === 'white') {
@@ -16,11 +15,12 @@
             }
         }
 
-        // Apply dark styling to bright containers
         const nodes = document.querySelectorAll('div, section, article, header, nav, footer, main');
-        for (let i = 0; i < Math.min(nodes.length, 300); i++) {
+        const limit = Math.min(nodes.length, 300);
+        for (let i = 0; i < limit; i++) {
             const el = nodes[i];
-            const bg = el.style.backgroundColor;
+            if (el.closest('video, canvas, svg')) continue;
+            const bg = el.style && el.style.backgroundColor;
             if (bg && (bg === 'white' || bg === '#fff' || bg === '#ffffff' || bg.indexOf('255, 255, 255') !== -1)) {
                 el.style.backgroundColor = '#182030';
                 el.style.color = '#f1f5f9';
@@ -33,4 +33,18 @@
     } else {
         applyDarkMode();
     }
+
+    let darkTimer = null;
+    try {
+        const observer = new MutationObserver(() => {
+            if (darkTimer) return;
+            darkTimer = setTimeout(() => {
+                darkTimer = null;
+                applyDarkMode();
+            }, 800);
+        });
+        if (document.body) {
+            observer.observe(document.body, { childList: true, subtree: true });
+        }
+    } catch (e) {}
 })();

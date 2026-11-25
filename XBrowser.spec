@@ -1,12 +1,16 @@
 # -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import collect_submodules
+
+hiddenimports = ['PyQt6.QtWidgets', 'PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWebEngineWidgets', 'PyQt6.QtWebEngineCore', 'PyQt6.QtNetwork', 'stem', 'cryptography', 'src']
+hiddenimports += collect_submodules('src')
 
 
 a = Analysis(
-    ['D:/Project FIX/xbrowser/main.py'],
+    ['main.py'],
     pathex=[],
     binaries=[],
     datas=[('assets', 'assets'), ('bin', 'bin')],
-    hiddenimports=['PyQt6.QtWidgets', 'PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWebEngineWidgets', 'PyQt6.QtWebEngineCore', 'PyQt6.QtNetwork', 'stem', 'cryptography', 'src'],
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -32,7 +36,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['D:/Project FIX/xbrowser/assets/xbrowser_icon.ico'],
+    icon=['assets/xbrowser_icon.ico'],
 )
 coll = COLLECT(
     exe,

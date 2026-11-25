@@ -1,17 +1,32 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <meta charset='utf-8'>
+    <meta charset="utf-8">
     <style>
-        body { width: 260px; background: #0f172a; color: #f8fafc; font-family: sans-serif; padding: 16px; margin: 0; }
+        body { width: 270px; background: #0f172a; color: #f8fafc; font-family: 'Segoe UI', sans-serif; padding: 16px; margin: 0; }
         h4 { margin: 0 0 8px 0; color: #a78bfa; }
-        p { font-size: 12px; color: #94a3b8; margin: 0 0 14px 0; }
-        .btn { background: #7c3aed; color: white; border: none; border-radius: 6px; padding: 8px 12px; font-weight: bold; width: 100%; cursor: pointer; }
+        p { font-size: 12px; color: #94a3b8; margin: 0 0 12px 0; line-height: 1.5; }
+        .btn { background: #7c3aed; color: white; border: none; border-radius: 6px; padding: 8px 12px; font-weight: 600; width: 100%; cursor: pointer; }
+        .btn:hover { background: #6d28d9; }
+        .status { margin-top: 8px; font-size: 11px; color: #22c55e; text-align: center; }
     </style>
 </head>
 <body>
-    <h4>🌙 Dark Mode Everywhere</h4>
-    <p>Ekstensi Chrome/Opera aktif. Mode kontras malam diaktifkan secara otomatis.</p>
-    <button class='btn'>Pengaturan Warna</button>
+    <h4>🌙 Dark Mode Everywhere v1.4</h4>
+    <p>Mode kontras malam adaptif aktif pada halaman non-video dengan perlindungan media asli.</p>
+    <button id="toggleBtn" class="btn">Simpan Preferensi Kontras</button>
+    <div id="statusMsg" class="status"></div>
+    <script>
+        document.getElementById('toggleBtn').addEventListener('click', function() {
+            var msg = document.getElementById('statusMsg');
+            if (window.chrome && chrome.storage && chrome.storage.local) {
+                chrome.storage.local.set({ dark_mode_contrast: 'adaptive' }, function() {
+                    msg.textContent = 'Preferensi tersimpan!';
+                });
+            } else {
+                msg.textContent = 'Mode adaptif aktif.';
+            }
+        });
+    </script>
 </body>
 </html>

@@ -44,6 +44,20 @@ def _configure_chromium_flags():
     except Exception:
         pass
 
+    enable_features = [
+        "SmoothScrolling",
+        "ParallelDownloading",
+        "WebAssemblyLazyCompilation",
+        "PaintHolding",
+    ]
+    disable_features = [
+        "AudioServiceOutOfProcess",
+        "TranslateUI",
+        "OptimizationHints",
+        "MediaRouter",
+        "DirectCompositionVideoOverlays",
+    ]
+
     flags = [
         "--autoplay-policy=no-user-gesture-required",
         "--ignore-gpu-blocklist",
@@ -51,9 +65,7 @@ def _configure_chromium_flags():
         "--enable-accelerated-2d-canvas",
         "--force-color-profile=srgb",
         "--disable-direct-composition-video-overlays",
-        "--enable-features=SmoothScrolling,ParallelDownloading,WebAssemblyLazyCompilation,PaintHolding",
-        "--disable-features=AudioServiceOutOfProcess,TranslateUI,OptimizationHints,MediaRouter,DirectCompositionVideoOverlays",
-        "--blink-settings=preferredColorScheme=1",
+        f"--blink-settings=preferredColorScheme={0 if is_dark else 1}",
         "--force-webrtc-ip-handling-policy=default_public_interface_only",
     ]
 
@@ -63,6 +75,14 @@ def _configure_chromium_flags():
     # Ultra-lightweight & Minimalist Low-RAM Profile
     # Automatically activates when available RAM <= 2GB or memory load >= 75% or total RAM <= 6.5GB
     if ram_gb <= 4.0 or avail_gb <= 2.0 or mem_load >= 75 or ram_gb <= 6.5:
+        enable_features.append("LowEndDeviceMode")
+        disable_features.extend([
+            "BackForwardCache",
+            "CalculateNativeWinOcclusion",
+            "InterestFeedContentSuggestions",
+            "SubresourceRedirect",
+            "NotificationTriggers",
+        ])
         flags.extend([
             "--renderer-process-limit=2",
             "--enable-low-end-device-mode",
@@ -84,10 +104,10 @@ def _configure_chromium_flags():
             "--disable-cloud-import",
             "--disable-default-apps",
             "--no-pings",
-            "--enable-features=SmoothScrolling,ParallelDownloading,WebAssemblyLazyCompilation,PaintHolding,LowEndDeviceMode",
-            "--disable-features=AudioServiceOutOfProcess,TranslateUI,OptimizationHints,MediaRouter,DirectCompositionVideoOverlays,BackForwardCache,CalculateNativeWinOcclusion,InterestFeedContentSuggestions,SubresourceRedirect,NotificationTriggers"
         ])
     elif ram_gb <= 8.0:
+        enable_features.append("LowEndDeviceMode")
+        disable_features.append("BackForwardCache")
         flags.extend([
             "--renderer-process-limit=3",
             "--enable-low-end-device-mode",
@@ -97,8 +117,6 @@ def _configure_chromium_flags():
             "--num-raster-threads=2",
             "--disable-background-networking",
             "--disable-dev-shm-usage",
-            "--enable-features=SmoothScrolling,ParallelDownloading,WebAssemblyLazyCompilation,PaintHolding,LowEndDeviceMode",
-            "--disable-features=AudioServiceOutOfProcess,TranslateUI,OptimizationHints,MediaRouter,DirectCompositionVideoOverlays,BackForwardCache"
         ])
     else:
         flags.extend([
@@ -107,6 +125,8 @@ def _configure_chromium_flags():
             "--num-raster-threads=2",
         ])
 
+    flags.append(f"--enable-features={','.join(enable_features)}")
+    flags.append(f"--disable-features={','.join(disable_features)}")
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(flags)
 
 _configure_chromium_flags()

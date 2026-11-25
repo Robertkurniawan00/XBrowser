@@ -2,12 +2,15 @@
 Settings Manager and Configuration Store for XBrowser.
 Provides thread-safe persistence, default configurations, and atomic disk writes.
 """
+import copy
 import os
 import json
 import threading
 import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+
+_UNSET = object()
 
 CONFIG_DIR = os.path.expanduser(r"~/.xbrowser")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
@@ -129,16 +132,11 @@ class SettingsManager:
                     # Ensure standard top-level sections exist
                     for section, values in DEFAULT_CONFIG.items():
                         if section not in self.data:
-                            if isinstance(values, list):
-                                self.data[section] = list(values)
-                            elif isinstance(values, dict):
-                                self.data[section] = dict(values)
-                            else:
-                                self.data[section] = values
+                            self.data[section] = copy.deepcopy(values)
                         elif isinstance(values, dict) and isinstance(self.data[section], dict):
                             for k, v in values.items():
                                 if k not in self.data[section]:
-                                    self.data[section][k] = v
+                                    self.data[section][k] = copy.deepcopy(v)
 
                     # Filter out garbage in history (data: URIs, xbrowser://, empty URLs)
                     if "history" in self.data and isinstance(self.data["history"], list):
@@ -182,14 +180,14 @@ class SettingsManager:
                 return val.get(key, default)
             return val
 
-    def set(self, section: str, key_or_val: Any = None, val: Any = None):
+    def set(self, section: str, key_or_val: Any = None, val: Any = _UNSET):
         """
         Flexible setter supporting both:
         - set(section, value) -> sets self.data[section] = value
         - set(section, key, value) -> sets self.data[section][key] = value
         """
         with self._lock:
-            if val is None:
+            if val is _UNSET:
                 self.data[section] = key_or_val
             else:
                 if section not in self.data or not isinstance(self.data[section], dict):

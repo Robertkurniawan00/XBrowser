@@ -31,28 +31,33 @@ def build():
     except Exception:
         pass
 
-    # Step 1: Run PyInstaller
+    # Step 1: Run PyInstaller (uses relative paths inside XBrowser.spec)
     print("\n[1/3] Packaging XBrowser with PyInstaller...")
-    cmd = [
-        sys.executable, "-m", "PyInstaller",
-        "--name=XBrowser",
-        "--windowed",
-        "--noconfirm",
-        "--clean",
-        f"--icon={icon_path}",
-        f"--add-data=assets{os.pathsep}assets",
-        f"--add-data=bin{os.pathsep}bin",
-        "--hidden-import=PyQt6.QtWidgets",
-        "--hidden-import=PyQt6.QtCore",
-        "--hidden-import=PyQt6.QtGui",
-        "--hidden-import=PyQt6.QtWebEngineWidgets",
-        "--hidden-import=PyQt6.QtWebEngineCore",
-        "--hidden-import=PyQt6.QtNetwork",
-        "--hidden-import=stem",
-        "--hidden-import=cryptography",
-        "--hidden-import=src",
-        main_py
-    ]
+    spec_path = os.path.join(project_dir, "XBrowser.spec")
+    if os.path.exists(spec_path):
+        cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", spec_path]
+    else:
+        cmd = [
+            sys.executable, "-m", "PyInstaller",
+            "--name=XBrowser",
+            "--windowed",
+            "--noconfirm",
+            "--clean",
+            f"--icon={icon_path}",
+            f"--add-data=assets{os.pathsep}assets",
+            f"--add-data=bin{os.pathsep}bin",
+            "--hidden-import=PyQt6.QtWidgets",
+            "--hidden-import=PyQt6.QtCore",
+            "--hidden-import=PyQt6.QtGui",
+            "--hidden-import=PyQt6.QtWebEngineWidgets",
+            "--hidden-import=PyQt6.QtWebEngineCore",
+            "--hidden-import=PyQt6.QtNetwork",
+            "--hidden-import=stem",
+            "--hidden-import=cryptography",
+            "--hidden-import=src",
+            "--collect-submodules=src",
+            "main.py",
+        ]
 
     res = subprocess.run(cmd)
     if res.returncode != 0:
@@ -65,15 +70,16 @@ def build():
     # Step 2: Deploy to local installation directory
     print("\n[2/3] Synchronizing with local installation...")
     local_app_dir = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "XBrowser")
+    installed_exe = os.path.join(local_app_dir, "XBrowser.exe")
     if os.path.exists(dist_exe):
         try:
             os.makedirs(local_app_dir, exist_ok=True)
-            # Sync files
-            shutil.copy2(dist_exe, os.path.join(local_app_dir, "XBrowser.exe"))
+            shutil.copy2(dist_exe, installed_exe)
             dist_internal = os.path.join(dist_dir, "_internal")
             target_internal = os.path.join(local_app_dir, "_internal")
             if os.path.exists(dist_internal):
-                # Copy updated assets & binaries into target _internal
+                if os.path.exists(target_internal):
+                    shutil.rmtree(target_internal, ignore_errors=True)
                 shutil.copytree(dist_internal, target_internal, dirs_exist_ok=True)
             print(f"[*] Local installation updated: {local_app_dir}")
         except Exception as e:
@@ -84,31 +90,38 @@ def build():
     try:
         import win32com.client
         sh = win32com.client.Dispatch("WScript.Shell")
-        
-        # Desktop shortcuts (Handle both regular Desktop and OneDrive Desktop redirection)
+
+        shortcut_target = installed_exe if os.path.exists(installed_exe) else dist_exe
+        shortcut_workdir = local_app_dir if os.path.exists(installed_exe) else dist_dir
+        shortcut_icon = f"{shortcut_target},0"
+
+        user_profile = os.environ.get("USERPROFILE", os.path.expanduser("~"))
         desktop_dirs = [
-            os.path.join(os.environ["USERPROFILE"], "Desktop"),
-            os.path.join(os.environ["USERPROFILE"], "OneDrive", "Desktop"),
+            os.path.join(user_profile, "Desktop"),
+            os.path.join(user_profile, "OneDrive", "Desktop"),
         ]
         for d in desktop_dirs:
             if os.path.exists(d):
                 dt_lnk = os.path.join(d, "XBrowser.lnk")
                 s = sh.CreateShortcut(dt_lnk)
-                s.TargetPath = os.path.join(local_app_dir, "XBrowser.exe")
-                s.WorkingDirectory = local_app_dir
-                s.IconLocation = f"{icon_path},0"
+                s.TargetPath = shortcut_target
+                s.WorkingDirectory = shortcut_workdir
+                s.IconLocation = shortcut_icon
                 s.Description = "XBrowser - Privacy-Hardened Desktop Browser"
                 s.Save()
 
         # Start Menu
-        programs_dir = os.path.join(os.environ["APPDATA"], "Microsoft", "Windows", "Start Menu", "Programs")
-        sm_lnk = os.path.join(programs_dir, "XBrowser.lnk")
-        s2 = sh.CreateShortcut(sm_lnk)
-        s2.TargetPath = os.path.join(local_app_dir, "XBrowser.exe")
-        s2.WorkingDirectory = local_app_dir
-        s2.IconLocation = f"{icon_path},0"
-        s2.Description = "XBrowser - Privacy-Hardened Desktop Browser"
-        s2.Save()
+        appdata_dir = os.environ.get("APPDATA", "")
+        if appdata_dir:
+            programs_dir = os.path.join(appdata_dir, "Microsoft", "Windows", "Start Menu", "Programs")
+            if os.path.exists(programs_dir):
+                sm_lnk = os.path.join(programs_dir, "XBrowser.lnk")
+                s2 = sh.CreateShortcut(sm_lnk)
+                s2.TargetPath = shortcut_target
+                s2.WorkingDirectory = shortcut_workdir
+                s2.IconLocation = shortcut_icon
+                s2.Description = "XBrowser - Privacy-Hardened Desktop Browser"
+                s2.Save()
         print("[*] Desktop and Start Menu shortcuts successfully configured!")
     except Exception as e:
         print(f"[!] Warning creating shortcuts: {e}")

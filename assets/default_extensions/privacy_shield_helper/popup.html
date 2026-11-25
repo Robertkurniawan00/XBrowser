@@ -1,17 +1,36 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <meta charset='utf-8'>
+    <meta charset="utf-8">
     <style>
-        body { width: 260px; background: #0f172a; color: #f8fafc; font-family: sans-serif; padding: 16px; margin: 0; }
+        body { width: 270px; background: #0f172a; color: #f8fafc; font-family: 'Segoe UI', sans-serif; padding: 16px; margin: 0; }
         h4 { margin: 0 0 8px 0; color: #38bdf8; }
-        p { font-size: 12px; color: #94a3b8; margin: 0 0 14px 0; }
-        .badge { background: #0284c7; color: white; padding: 4px 8px; border-radius: 4px; font-weight: bold; font-size: 11px; }
+        p { font-size: 12px; color: #94a3b8; margin: 0 0 12px 0; line-height: 1.5; }
+        .badge { display: inline-block; background: #0284c7; color: white; padding: 4px 10px; border-radius: 5px; font-weight: 600; font-size: 11px; }
+        .host { margin-top: 10px; font-size: 11px; color: #cbd5e1; background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 6px 8px; word-break: break-all; }
     </style>
 </head>
 <body>
-    <h4>🛡️ Privacy Shield Helper</h4>
-    <p>Ekstensi Manifest V2 aktif. Melindungi privasi dengan membersihkan parameter pelacak query string.</p>
-    <span class='badge'>Status: Terproteksi</span>
+    <h4>🛡️ Privacy Shield Helper v2.1</h4>
+    <p>Pembersih parameter pelacak URL & piksel tersembunyi aktif melindungi penjelajahan Anda.</p>
+    <span class="badge">Status: Terproteksi (38 Filter Aktif)</span>
+    <div id="site-info" class="host">Memeriksa tab aktif...</div>
+    <script>
+        if (window.chrome && chrome.tabs && chrome.tabs.query) {
+            chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
+                var el = document.getElementById('site-info');
+                if (tabs && tabs[0] && tabs[0].url) {
+                    try {
+                        var u = new URL(tabs[0].url);
+                        el.textContent = 'Situs: ' + (u.hostname || tabs[0].url);
+                    } catch (e) {
+                        el.textContent = 'Situs: ' + tabs[0].url;
+                    }
+                } else {
+                    el.textContent = 'Perlindungan global aktif';
+                }
+            });
+        }
+    </script>
 </body>
 </html>

@@ -8,8 +8,7 @@ __pycache__/
 *$py.class
 *.pyd
 
-# Core package bytecode preservation
-!src/*.pyc
+# Core package preservation
 !src/*.py
 !bin/tor/.gitkeep
 

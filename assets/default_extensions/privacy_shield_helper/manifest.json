@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Privacy Shield Helper",
-  "version": "2.0.1",
-  "description": "Membersihkan parameter pelacak URL (utm, fbclid, gclid) dan memblokir banner pelacak.",
+  "version": "2.1.0",
+  "description": "Membersihkan parameter pelacak URL (utm, fbclid, gclid, igshid, srsltid, ttclid) dan memblokir piksel pelacak.",
   "browser_action": {
     "default_popup": "popup.html",
     "default_title": "Privacy Shield Helper"
@@ -20,6 +20,7 @@
   ],
   "permissions": [
     "<all_urls>",
+    "storage",
     "tabs"
   ]
 }
