@@ -188,8 +188,7 @@ YOUTUBE_ADBLOCK_JS = (
         web_enable_high_bitrate_1080p: true,
         web_player_enable_high_bitrate_1080p: true,
         html5_prefer_vp9: true,
-        html5_default_hd_playback: true,
-        html5_av1: false
+        html5_default_hd_playback: true
     };
 
     function injectExperimentFlags(flags) {
@@ -331,8 +330,7 @@ YOUTUBE_ADBLOCK_JS = (
     function checkIsAd(player) {
         if (!player) return false;
         return player.classList.contains('ad-showing') ||
-               player.classList.contains('ad-interrupting') ||
-               !!player.querySelector('.ad-showing, .ad-interrupting, .ytp-ad-player-overlay');
+               player.classList.contains('ad-interrupting');
     }
 
     function triggerSkipButtons(player) {
@@ -377,11 +375,8 @@ YOUTUBE_ADBLOCK_JS = (
         if (typeof player.skipAd === 'function') {
             try { player.skipAd(); } catch(e) {}
         }
-        if (typeof player.cancelPlayback === 'function') {
-            try { player.cancelPlayback(); } catch(e) {}
-        }
 
-        if (Number.isFinite(video.duration) && video.duration > 0) {
+        if (Number.isFinite(video.duration) && video.duration > 0 && checkIsAd(player)) {
             video.currentTime = video.duration;
         }
 
@@ -521,12 +516,29 @@ YOUTUBE_ADBLOCK_JS = (
         pipBtn.className = 'ytp-button xb-ytp-pip-btn';
         pipBtn.title = 'Picture-in-Picture (PiP Layar Mengambang)';
         pipBtn.style.cssText = 'width: 48px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; vertical-align: top;';
-        pipBtn.innerHTML = `
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: white; pointer-events: none;">
-                <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-                <rect x="12" y="9" width="8" height="6" rx="1" ry="1" fill="currentColor"></rect>
-            </svg>
-        `;
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('width', '20');
+        svg.setAttribute('height', '20');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.style.cssText = 'color: white; pointer-events: none;';
+        const r1 = document.createElementNS(svgNS, 'rect');
+        r1.setAttribute('x', '2'); r1.setAttribute('y', '3');
+        r1.setAttribute('width', '20'); r1.setAttribute('height', '14');
+        r1.setAttribute('rx', '2'); r1.setAttribute('ry', '2');
+        const r2 = document.createElementNS(svgNS, 'rect');
+        r2.setAttribute('x', '12'); r2.setAttribute('y', '9');
+        r2.setAttribute('width', '8'); r2.setAttribute('height', '6');
+        r2.setAttribute('rx', '1'); r2.setAttribute('ry', '1');
+        r2.setAttribute('fill', 'currentColor');
+        svg.appendChild(r1);
+        svg.appendChild(r2);
+        pipBtn.appendChild(svg);
         pipBtn.onclick = (e) => {
             e.stopPropagation();
             const video = document.querySelector('video');
@@ -540,8 +552,8 @@ YOUTUBE_ADBLOCK_JS = (
         };
 
         const fsBtn = rightControls.querySelector('.ytp-fullscreen-button');
-        if (fsBtn) {
-            rightControls.insertBefore(pipBtn, fsBtn);
+        if (fsBtn && fsBtn.parentNode) {
+            fsBtn.parentNode.insertBefore(pipBtn, fsBtn);
         } else {
             rightControls.appendChild(pipBtn);
         }
@@ -578,14 +590,32 @@ YOUTUBE_ADBLOCK_JS = (
             transition: all 0.2s ease;
             vertical-align: middle;
         `;
-        btn.innerHTML = `
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span style="pointer-events: none;">Unduh (MP4/MP3)</span>
-        `;
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('width', '18');
+        svg.setAttribute('height', '18');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2.5');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.style.pointerEvents = 'none';
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4');
+        const poly = document.createElementNS(svgNS, 'polyline');
+        poly.setAttribute('points', '7 10 12 15 17 10');
+        const line = document.createElementNS(svgNS, 'line');
+        line.setAttribute('x1', '12'); line.setAttribute('y1', '15');
+        line.setAttribute('x2', '12'); line.setAttribute('y2', '3');
+        svg.appendChild(path);
+        svg.appendChild(poly);
+        svg.appendChild(line);
+        const label = document.createElement('span');
+        label.style.pointerEvents = 'none';
+        label.textContent = 'Unduh (MP4/MP3)';
+        btn.appendChild(svg);
+        btn.appendChild(label);
         btn.onmouseover = () => { btn.style.transform = 'scale(1.04)'; btn.style.boxShadow = '0 4px 14px rgba(2, 132, 199, 0.55)'; };
         btn.onmouseout = () => { btn.style.transform = 'scale(1)'; btn.style.boxShadow = '0 2px 8px rgba(2, 132, 199, 0.35)'; };
         btn.onclick = (e) => {
@@ -627,7 +657,7 @@ YOUTUBE_ADBLOCK_JS = (
             `;
             document.body.appendChild(toast);
         }
-        toast.innerHTML = text;
+        toast.textContent = String(text || '').replace(/<[^>]*>/g, '');
         toast.style.opacity = '1';
         toast.style.transform = 'translateY(0)';
         clearTimeout(toast.__timer);
@@ -655,7 +685,7 @@ YOUTUBE_ADBLOCK_JS = (
             const newRate = Math.max(0.25, +(video.playbackRate - 0.25).toFixed(2));
             video.playbackRate = newRate;
             showPremiumToast(`⚡ Kecepatan Putar: <b>${newRate}x</b>`);
-        } else if (e.key === '\\') {
+        } else if (e.key === '\\\\') {
             e.preventDefault();
             video.playbackRate = 1.0;
             showPremiumToast(`⚡ Kecepatan Putar: <b>1.0x</b> (Normal)`);

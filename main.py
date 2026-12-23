@@ -86,9 +86,9 @@ def _configure_chromium_flags():
         flags.extend([
             "--renderer-process-limit=2",
             "--enable-low-end-device-mode",
-            "--js-flags=--max-old-space-size=128 --optimize-for-size --expose-gc",
+            "--js-flags=--max-old-space-size=384 --optimize-for-size",
             "--disk-cache-size=33554432",
-            "--media-cache-size=16777216",
+            "--media-cache-size=33554432",
             "--num-raster-threads=2",
             "--enable-accelerated-video-decode",
             "--disable-background-networking",

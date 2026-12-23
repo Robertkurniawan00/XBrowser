@@ -156,6 +156,16 @@ class FloatingPiPWindow(QWidget):
         self.player.setVideoOutput(self.video_widget)
         layout.addWidget(self.video_widget, 1)
 
+        self.status_lbl = QLabel("")
+        self.status_lbl.setWordWrap(True)
+        self.status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status_lbl.setStyleSheet(
+            "background-color: #111827; color: #f8fafc; font-size: 11px; "
+            "padding: 4px 10px; border-top: 1px solid #1e293b;"
+        )
+        self.status_lbl.hide()
+        layout.addWidget(self.status_lbl)
+
         self.control_bar = QFrame()
         self.control_bar.setFixedHeight(46)
         self.control_bar.setStyleSheet(
@@ -216,6 +226,45 @@ class FloatingPiPWindow(QWidget):
         self.player.playbackStateChanged.connect(self._on_playback_state_changed)
         self.player.positionChanged.connect(self._on_position_changed)
         self.player.durationChanged.connect(self._on_duration_changed)
+        self.player.mediaStatusChanged.connect(self._on_media_status_changed)
+        self.player.errorOccurred.connect(self._on_error_occurred)
+
+    def _on_media_status_changed(self, status):
+        if status == QMediaPlayer.MediaStatus.LoadingMedia:
+            self.status_lbl.setStyleSheet(
+                "background-color: #0f172a; color: #38bdf8; font-size: 11px; "
+                "padding: 4px 10px; border-top: 1px solid #1e293b;"
+            )
+            self.status_lbl.setText("Memuat stream media (FFmpeg backend)...")
+            self.status_lbl.show()
+        elif status == QMediaPlayer.MediaStatus.BufferingMedia:
+            self.status_lbl.setStyleSheet(
+                "background-color: #0f172a; color: #fbbf24; font-size: 11px; "
+                "padding: 4px 10px; border-top: 1px solid #1e293b;"
+            )
+            self.status_lbl.setText("Buffering stream...")
+            self.status_lbl.show()
+        elif status in (
+            QMediaPlayer.MediaStatus.BufferedMedia,
+            QMediaPlayer.MediaStatus.LoadedMedia,
+        ):
+            self.status_lbl.hide()
+        elif status == QMediaPlayer.MediaStatus.InvalidMedia:
+            self.status_lbl.setStyleSheet(
+                "background-color: #450a0a; color: #fca5a5; font-size: 11px; "
+                "padding: 5px 10px; border-top: 1px solid #7f1d1d;"
+            )
+            self.status_lbl.setText("Format/URL stream tidak valid atau server menolak akses (403/DRM/Referer).")
+            self.status_lbl.show()
+
+    def _on_error_occurred(self, error, error_string: str):
+        detail = error_string.strip() or str(error)
+        self.status_lbl.setStyleSheet(
+            "background-color: #450a0a; color: #fca5a5; font-size: 11px; "
+            "padding: 5px 10px; border-top: 1px solid #7f1d1d;"
+        )
+        self.status_lbl.setText(f"Gagal memutar stream: {detail}")
+        self.status_lbl.show()
 
     def play_media(self, url: str, title: str = ""):
         """Loads and begins playing a media stream or file."""
@@ -224,6 +273,12 @@ class FloatingPiPWindow(QWidget):
         if title:
             short_t = (title[:36] + "...") if len(title) > 36 else title
             self.title_lbl.setText(short_t)
+        self.status_lbl.setStyleSheet(
+            "background-color: #0f172a; color: #38bdf8; font-size: 11px; "
+            "padding: 4px 10px; border-top: 1px solid #1e293b;"
+        )
+        self.status_lbl.setText("Menghubungkan ke stream...")
+        self.status_lbl.show()
         qurl = QUrl(url) if "://" in url else QUrl.fromLocalFile(url)
         self.player.setSource(qurl)
         self.player.play()
