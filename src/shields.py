@@ -61,7 +61,6 @@ TRACKER_DOMAINS: Set[str] = {
     "mouseflow.com",
     "crazyegg.com",
     "mc.yandex.ru",
-    "yandex.ru/metrika",
     "adroll.com",
     "popads.net",
     "popcash.net",
@@ -420,6 +419,7 @@ class BraveShieldsInterceptor(QWebEngineUrlRequestInterceptor):
         super().__init__(parent)
         self.settings = SettingsManager()
         self.site_counts: Dict[str, int] = {}
+        self._counts_lock = __import__("threading").Lock()
         self._http_fallback_exemptions: Set[str] = set()
         self.extra_adblock_domains, self.extra_adblock_regex = load_brave_adblock_rules()
 
@@ -505,9 +505,13 @@ class BraveShieldsInterceptor(QWebEngineUrlRequestInterceptor):
         )
 
         is_blocked = False
-        if any(td in req_domain for td in TRACKER_DOMAINS) and not is_main_frame:
+        block_trackers = self.settings.get("shields", "block_trackers", True)
+        if block_trackers and not is_main_frame and (
+            any(req_domain == td or req_domain.endswith("." + td) for td in TRACKER_DOMAINS)
+            or (req_domain == "yandex.ru" and req_path_lower.startswith("/metrika"))
+        ):
             is_blocked = True
-        elif not is_main_frame and not is_first_party and self.extra_adblock_domains:
+        elif block_trackers and not is_main_frame and not is_first_party and self.extra_adblock_domains:
             parts = req_domain.split(".")
             for i in range(len(parts) - 1):
                 parent_dom = ".".join(parts[i:])
@@ -515,7 +519,7 @@ class BraveShieldsInterceptor(QWebEngineUrlRequestInterceptor):
                     is_blocked = True
                     break
 
-        if not is_blocked and not is_main_frame and not is_first_party:
+        if block_trackers and not is_blocked and not is_main_frame and not is_first_party:
             if TRACKER_PATH_REGEX.search(req_url) or (
                 self.extra_adblock_regex and self.extra_adblock_regex.search(req_url)
             ):
@@ -526,19 +530,22 @@ class BraveShieldsInterceptor(QWebEngineUrlRequestInterceptor):
 
         if is_blocked:
             info.block(True)
-            if len(self.site_counts) >= 500:
-                for k in list(self.site_counts.keys())[:100]:
-                    self.site_counts.pop(k, None)
-            self.site_counts[fp_domain] = self.site_counts.get(fp_domain, 0) + 1
+            with self._counts_lock:
+                if len(self.site_counts) >= 500:
+                    for k in list(self.site_counts.keys())[:100]:
+                        self.site_counts.pop(k, None)
+                self.site_counts[fp_domain] = self.site_counts.get(fp_domain, 0) + 1
             self.settings.update_shield_stats(count=1, bytes_saved=0, time_ms=0)
             self.element_blocked.emit(fp_domain, req_url)
 
     def get_site_blocked_count(self, domain: str) -> int:
-        return self.site_counts.get(domain.lower(), 0)
+        with self._counts_lock:
+            return self.site_counts.get(domain.lower(), 0)
 
     def reset_site_count(self, domain: str):
-        if domain.lower() in self.site_counts:
-            self.site_counts[domain.lower()] = 0
+        with self._counts_lock:
+            if domain.lower() in self.site_counts:
+                self.site_counts[domain.lower()] = 0
 
 
 class ShieldsPopover(QFrame):

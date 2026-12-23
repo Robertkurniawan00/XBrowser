@@ -600,7 +600,8 @@ class BrowserTabWidget(QWidget):
             return
 
         from src.split_view import SplitViewWidget
-        split = SplitViewWidget(info["view"], self.profile, self.tor_engine, self)
+        ws_profile = self.profiles_map.get(info.get("ws"), self.profile) if hasattr(self, "profiles_map") else self.profile
+        split = SplitViewWidget(info["view"], ws_profile, self.tor_engine, self)
         info["split_view"] = split
         info["container"].insertWidget(0, split)
         split.close_requested.connect(

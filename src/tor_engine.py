@@ -85,9 +85,13 @@ class TorEngine(QObject):
     bootstrap_progress = pyqtSignal(int, str)
     exit_ip_updated = pyqtSignal(str, bool)
     log_received = pyqtSignal(str)
+    _tor_ready_sig = pyqtSignal()
+    _tor_exited_sig = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._tor_ready_sig.connect(self._on_tor_ready_main)
+        self._tor_exited_sig.connect(self._on_tor_exited_main)
         self.settings = SettingsManager()
         self.is_connected = False
         self.is_bootstrapping = False
@@ -186,8 +190,7 @@ class TorEngine(QObject):
             "--SocksPort", f"{self.proxy_port} IsolateDestAddr IsolateDestPort",
             "--ControlPort", str(self.control_port),
             "--DataDirectory", self.tor_data_dir,
-            "--CookieAuthentication", "0",
-            "--HashedControlPassword", "",
+            "--CookieAuthentication", "1",
         ]
         if os.path.isfile(geoip_path):
             cmd.extend(["--GeoIPFile", geoip_path])
@@ -243,21 +246,28 @@ class TorEngine(QObject):
                     if pct >= 100:
                         self.is_bootstrapping = False
                         self.is_connected = True
-                        QTimer.singleShot(0, self._apply_socks_proxy)
                         self.settings.set("tor", "enabled", True)
+                        self._tor_ready_sig.emit()
                         self.status_changed.emit(
                             True,
                             f"Tor Connected & Ready (100%) - Port {self.proxy_port}",
                         )
-                        QTimer.singleShot(0, self.fetch_exit_ip)
                 except Exception:
                     pass
 
         if self._process and self._process.poll() is not None and not self._stop_event.is_set():
             self.is_connected = False
             self.is_bootstrapping = False
-            QTimer.singleShot(0, self._apply_no_proxy)
-            self.status_changed.emit(False, "Tor Process Exited (Koneksi Tor Terputus)")
+            self._tor_exited_sig.emit()
+            self.status_changed.emit(False, "Tor Process Exited (Fail-Closed: Proxy Kept Active)")
+
+    def _on_tor_ready_main(self):
+        self._apply_socks_proxy()
+        self.fetch_exit_ip()
+
+    def _on_tor_exited_main(self):
+        # Fail-closed: keep SOCKS proxy bound to local Tor port so traffic cannot leak over clearnet
+        self._apply_socks_proxy()
 
     def _apply_socks_proxy(self, isolation_key: Optional[str] = None):
         proxy = QNetworkProxy(
@@ -299,8 +309,14 @@ class TorEngine(QObject):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.settimeout(2.0)
         try:
-            s.connect(("127.0.0.1", self.control_port))
-            s.sendall(b'AUTHENTICATE ""\r\n')
+            s.connect((self.proxy_host or "127.0.0.1", self.control_port))
+            cookie_path = os.path.join(self.tor_data_dir, "control_auth_cookie")
+            if os.path.isfile(cookie_path):
+                with open(cookie_path, "rb") as cf:
+                    cookie_hex = cf.read().hex().upper()
+                s.sendall(f"AUTHENTICATE {cookie_hex}\r\n".encode("ascii"))
+            else:
+                s.sendall(b'AUTHENTICATE ""\r\n')
             res1 = s.recv(1024).decode("utf-8", errors="replace")
             if "250" not in res1:
                 return False, f"Tor Auth Error: {res1.strip()}"
@@ -371,8 +387,9 @@ class TorEngine(QObject):
                     if rep.error() == rep.NetworkError.NoError:
                         ip = bytes(rep.readAll()).decode("utf-8", errors="replace").strip()
                         self.last_verified_ip = ip
-                        self.is_tor_verified = self.is_connected
-                        self.exit_ip_updated.emit(ip, self.is_connected)
+                        # Never mark Tor verified from api.ipify.org (does not prove Tor routing)
+                        self.is_tor_verified = False
+                        self.exit_ip_updated.emit(ip, False)
                 finally:
                     rep.deleteLater()
                     fallback_nam.deleteLater()

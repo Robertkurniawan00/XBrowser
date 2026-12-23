@@ -145,6 +145,7 @@ class AISummarizerDialog(QDialog):
         meta_layout = QHBoxLayout()
         short_title = (self.page_title[:45] + "...") if len(self.page_title) > 45 else self.page_title
         page_lbl = QLabel(short_title)
+        page_lbl.setTextFormat(Qt.TextFormat.PlainText)
         page_lbl.setStyleSheet(f"color: {text_primary}; font-size: 13px; font-weight: 600;")
         meta_layout.addWidget(page_lbl)
         meta_layout.addStretch()
@@ -176,6 +177,7 @@ class AISummarizerDialog(QDialog):
         sc_layout.addWidget(sum_hdr)
 
         sum_text = QLabel(exec_sum or "Teks ringkasan tidak tersedia.")
+        sum_text.setTextFormat(Qt.TextFormat.PlainText)
         sum_text.setWordWrap(True)
         sum_text.setStyleSheet(f"color: {text_secondary}; font-size: 12px; line-height: 1.5;")
         sc_layout.addWidget(sum_text)
@@ -194,6 +196,7 @@ class AISummarizerDialog(QDialog):
             bullet.setStyleSheet("color: #a78bfa; font-size: 14px; font-weight: bold;")
             row.addWidget(bullet, 0, Qt.AlignmentFlag.AlignTop)
             pt_lbl = QLabel(pt)
+            pt_lbl.setTextFormat(Qt.TextFormat.PlainText)
             pt_lbl.setWordWrap(True)
             pt_lbl.setStyleSheet(f"color: {text_bullet}; font-size: 12px; line-height: 1.4;")
             row.addWidget(pt_lbl, 1)
@@ -210,7 +213,7 @@ class AISummarizerDialog(QDialog):
         btn_bar.addWidget(copy_btn)
 
         cloud_ai_btn = QPushButton("🌐 Buka Tanya AI (Gemini)")
-        cloud_ai_btn.setStyleSheet("background: linear-gradient(135deg, #0284c7, #38bdf8); color: white;")
+        cloud_ai_btn.setStyleSheet("background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0284c7, stop:1 #38bdf8); color: white;")
         cloud_ai_btn.clicked.connect(self._open_cloud_ai)
         btn_bar.addWidget(cloud_ai_btn)
         btn_bar.addStretch()
@@ -223,7 +226,7 @@ class AISummarizerDialog(QDialog):
         )
         QApplication.clipboard().setText(text)
         btn.setText("✓ Berhasil Disalin!")
-        QTimer.singleShot(2000, lambda: btn.setText("📋 Salin Ringkasan"))
+        QTimer.singleShot(2000, btn, lambda: btn.setText("📋 Salin Ringkasan"))
 
     def _open_cloud_ai(self):
         self.accept()

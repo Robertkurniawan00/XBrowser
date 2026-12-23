@@ -22,7 +22,7 @@ def _configure_chromium_flags():
                         ('ullTotalPhys', ctypes.c_ulonglong), ('ullAvailPhys', ctypes.c_ulonglong),
                         ('ullTotalPageFile', ctypes.c_ulonglong), ('ullAvailPageFile', ctypes.c_ulonglong),
                         ('ullTotalVirtual', ctypes.c_ulonglong), ('ullAvailVirtual', ctypes.c_ulonglong),
-                        ('sullAvailExtendedVirtual', ctypes.c_ulonglong)]
+                        ('ullAvailExtendedVirtual', ctypes.c_ulonglong)]
         stat = MEMORYSTATUSEX()
         stat.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
@@ -59,7 +59,7 @@ def _configure_chromium_flags():
     ]
 
     flags = [
-        "--autoplay-policy=no-user-gesture-required",
+        "--autoplay-policy=user-gesture-required",
         "--ignore-gpu-blocklist",
         "--enable-gpu-rasterization",
         "--enable-accelerated-2d-canvas",
@@ -74,7 +74,7 @@ def _configure_chromium_flags():
 
     # Ultra-lightweight & Minimalist Low-RAM Profile
     # Automatically activates when available RAM <= 2GB or memory load >= 75% or total RAM <= 6.5GB
-    if ram_gb <= 4.0 or avail_gb <= 2.0 or mem_load >= 75 or ram_gb <= 6.5:
+    if avail_gb <= 2.0 or mem_load >= 75 or ram_gb <= 6.5:
         enable_features.append("LowEndDeviceMode")
         disable_features.extend([
             "BackForwardCache",
@@ -91,7 +91,6 @@ def _configure_chromium_flags():
             "--media-cache-size=16777216",
             "--num-raster-threads=2",
             "--enable-accelerated-video-decode",
-            "--disable-site-isolation-trials",
             "--disable-background-networking",
             "--disable-component-update",
             "--disable-domain-reliability",
@@ -186,7 +185,7 @@ from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import Qt
 
-# Register xbrowser custom scheme so Chromium recognizes it as a valid local scheme
+# Register xbrowser custom schemes so Chromium recognizes them as valid local schemes
 _xb_scheme = QWebEngineUrlScheme(b"xbrowser")
 _xb_scheme.setFlags(
     QWebEngineUrlScheme.Flag.LocalScheme |
@@ -194,6 +193,14 @@ _xb_scheme.setFlags(
     QWebEngineUrlScheme.Flag.SecureScheme
 )
 QWebEngineUrlScheme.registerScheme(_xb_scheme)
+
+_xb_ext_scheme = QWebEngineUrlScheme(b"xbrowser-ext")
+_xb_ext_scheme.setFlags(
+    QWebEngineUrlScheme.Flag.LocalScheme |
+    QWebEngineUrlScheme.Flag.SecureScheme |
+    QWebEngineUrlScheme.Flag.CorsEnabled
+)
+QWebEngineUrlScheme.registerScheme(_xb_ext_scheme)
 
 from src.main_window import MainWindow
 from src.extensions import ExtensionEngine
@@ -225,7 +232,18 @@ def safe_excepthook(exc_type, exc_value, exc_traceback):
         return
     import traceback
     err_str = "".join(traceback.format_exception(exc_type, exc_value, exc_traceback))
-    print(f"[XBrowser Caught Unhandled Exception]\n{err_str}", file=sys.stderr)
+    if sys.stderr is not None:
+        try:
+            print(f"[XBrowser Caught Unhandled Exception]\n{err_str}", file=sys.stderr)
+        except Exception:
+            pass
+    try:
+        log_dir = os.path.join(os.path.expanduser("~"), ".xbrowser", "logs")
+        os.makedirs(log_dir, exist_ok=True)
+        with open(os.path.join(log_dir, "crash.log"), "a", encoding="utf-8") as f:
+            f.write(f"\n--- Crash Report ---\n{err_str}\n")
+    except Exception:
+        pass
 
 
 sys.excepthook = safe_excepthook
@@ -246,8 +264,9 @@ def main():
     # Preload default extensions
     load_default_extensions()
 
-    # Launch Main Window
-    window = MainWindow(start_url=args.url)
+    # If --tor is passed, avoid loading clearnet start_url before Tor proxy is enabled
+    initial_url = "" if args.tor else args.url
+    window = MainWindow(start_url=initial_url)
     if os.path.exists(icon_path):
         window.setWindowIcon(QIcon(icon_path))
 
@@ -264,6 +283,11 @@ def main():
 
     if args.tor:
         window.tor_engine.enable_tor(True)
+        if args.url and hasattr(window, "tab_widget"):
+            from PyQt6.QtCore import QUrl
+            cur_v = window.tab_widget.get_current_view()
+            if cur_v:
+                cur_v.load(QUrl.fromUserInput(args.url))
 
     if args.workspace:
         window.ws_manager.set_active_workspace(args.workspace)

@@ -769,7 +769,8 @@ def generate_speed_dial_html() -> str:
     is_light_bg = False
 
     if custom_path and os.path.exists(custom_path):
-        clean_p = custom_path.replace("\\", "/")
+        clean_p = html.escape(custom_path.replace("\\", "/"), quote=True)
+        css_p = clean_p.replace("'", "%27").replace("(", "%28").replace(")", "%29")
         ext = os.path.splitext(custom_path)[1].lower()
         if ext in (".mp4", ".webm", ".mkv", ".avi"):
             video_element = (
@@ -787,7 +788,7 @@ def generate_speed_dial_html() -> str:
                 if is_dark
                 else "rgba(248, 250, 252, 0.75), rgba(248, 250, 252, 0.85)"
             )
-            bg_style = f"linear-gradient({overlay}), url('file:///{clean_p}') center/cover no-repeat fixed"
+            bg_style = f"linear-gradient({overlay}), url('file:///{css_p}') center/cover no-repeat fixed"
             is_light_bg = not is_dark
     elif not is_dark:
         is_light_bg = True
@@ -828,8 +829,10 @@ def generate_speed_dial_html() -> str:
         title = bm.get("title", "Shortcut")
         raw_url = str(bm.get("url", "#")).strip()
         clean_url_lower = raw_url.lower()
-        if clean_url_lower.startswith(("http://", "https://", "xbrowser://")) or clean_url_lower == "#":
+        if clean_url_lower.startswith(("http://", "https://")) or clean_url_lower == "#":
             safe_url = raw_url
+        elif clean_url_lower.startswith(("javascript:", "data:", "vbscript:", "file:", "xbrowser:")):
+            safe_url = "#"
         else:
             safe_url = "https://" + raw_url.lstrip("/")
 
@@ -878,9 +881,10 @@ def generate_speed_dial_html() -> str:
             svg_icon = TILE_SVGS["Default"]
 
         cat = bm.get("category") or categorize_bookmark(title, safe_url)
+        safe_cat = html.escape(str(cat), quote=True)
         disp_style = "" if (selected_category == "all" or cat == selected_category) else "display: none;"
         tiles_html.append(f"""
-            <div class="tile-wrapper" data-category="{cat}" style="{disp_style}">
+            <div class="tile-wrapper" data-category="{safe_cat}" style="{disp_style}">
                 <div class="tile-delete-btn" onclick="deleteShortcut({idx}, event)" title="Hapus pintasan">&times;</div>
                 <a href="{safe_url_attr}" class="tile">
                     <div class="tile-icon">{svg_icon}</div>
@@ -920,6 +924,6 @@ def generate_speed_dial_html() -> str:
     html_content = html_content.replace("{ACTIVE_SOCIAL}", "active" if selected_category == "social" else "")
     html_content = html_content.replace("{ACTIVE_DEV}", "active" if selected_category == "dev" else "")
     html_content = html_content.replace("{ACTIVE_WORK}", "active" if selected_category == "work" else "")
-    html_content = html_content.replace("{SEARCH_ENGINE_NAME}", engine_name)
-    html_content = html_content.replace("{SEARCH_QUERY_URL}", search_url_template)
+    html_content = html_content.replace("{SEARCH_ENGINE_NAME}", html.escape(str(engine_name)))
+    html_content = html_content.replace("{SEARCH_QUERY_URL}", html.escape(str(search_url_template), quote=True))
     return html_content

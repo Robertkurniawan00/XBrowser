@@ -124,7 +124,15 @@ def get_brave_wallpapers() -> List[Dict[str, str]]:
             src = img.get("source", "")
             if not src:
                 continue
-            full_path = os.path.join(comp_dir, src)
+            abs_comp = os.path.normcase(os.path.realpath(comp_dir))
+            full_path = os.path.realpath(os.path.join(comp_dir, src))
+            try:
+                if os.path.commonpath([abs_comp, os.path.normcase(full_path)]) != abs_comp:
+                    continue
+            except ValueError:
+                continue
+            if not src.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif")):
+                continue
             if os.path.isfile(full_path):
                 wallpapers.append({
                     "path": full_path,
@@ -183,7 +191,7 @@ class BraveDataImporter:
             if node_type == "url":
                 url = node.get("url", "")
                 title = node.get("name") or url
-                if url and not url.startswith(("brave://", "chrome://", "about:", "javascript:")):
+                if url and str(url).lower().startswith(("http://", "https://")):
                     results.append({
                         "title": title.strip(),
                         "url": url.strip(),

@@ -116,6 +116,19 @@ class ResourceLimiter(QObject):
                     ]
 
                 my_pid = os.getpid()
+                kernel32.CreateToolhelp32Snapshot.argtypes = [ctypes.c_ulong, ctypes.c_ulong]
+                kernel32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+                kernel32.Process32First.argtypes = [ctypes.c_void_p, ctypes.POINTER(PROCESSENTRY32)]
+                kernel32.Process32First.restype = ctypes.c_int
+                kernel32.Process32Next.argtypes = [ctypes.c_void_p, ctypes.POINTER(PROCESSENTRY32)]
+                kernel32.Process32Next.restype = ctypes.c_int
+                kernel32.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+                kernel32.OpenProcess.restype = ctypes.c_void_p
+                kernel32.SetProcessWorkingSetSize.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t]
+                kernel32.SetProcessWorkingSetSize.restype = ctypes.c_int
+                kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+                kernel32.CloseHandle.restype = ctypes.c_int
+
                 hSnapshot = kernel32.CreateToolhelp32Snapshot(2, 0)
                 invalid_handle = ctypes.c_void_p(-1).value
                 if hSnapshot and hSnapshot != invalid_handle:
@@ -125,9 +138,7 @@ class ResourceLimiter(QObject):
                     if kernel32.Process32First(hSnapshot, ctypes.byref(pe)):
                         while True:
                             exe_name = pe.szExeFile.decode("utf-8", errors="ignore").lower()
-                            if pe.th32ParentProcessID == my_pid or (
-                                "qtwebengineprocess" in exe_name and pe.th32ParentProcessID == my_pid
-                            ):
+                            if "qtwebengineprocess" in exe_name and pe.th32ParentProcessID == my_pid:
                                 pids.append(pe.th32ProcessID)
                             if not kernel32.Process32Next(hSnapshot, ctypes.byref(pe)):
                                 break

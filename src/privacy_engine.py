@@ -36,8 +36,8 @@ WEBRTC_LEAK_GUARD_JS = """
                     this.addEventListener('icecandidate', (e) => {
                         if (e && e.candidate && e.candidate.candidate) {
                             const c = e.candidate.candidate;
-                            // Filter out private LAN / internal IP discovery probes
-                            if (/192\\.168\\.|10\\.|172\\.(1[6-9]|2[0-9]|3[0-1])\\.|\\.local/.test(c)) {
+                            // Filter out private LAN / internal IP discovery probes with proper boundaries
+                            if (/(?:^|\\s)(?:192\\.168\\.|10\\.|172\\.(?:1[6-9]|2[0-9]|3[0-1])\\.)|\\S+\\.local(?:\\s|$)/i.test(c)) {
                                 e.stopImmediatePropagation();
                             }
                         }
@@ -135,14 +135,15 @@ BRAVE_FARBLING_JS = """
         const h = (window.location && window.location.hostname) ? window.location.hostname.toLowerCase() : '';
         const p = (window.location && window.location.pathname) ? window.location.pathname.toLowerCase() : '';
         const s = (window.location && window.location.search) ? window.location.search.toLowerCase() : '';
+        const isHost = (dom) => h === dom || h.endsWith('.' + dom);
         if (
-            h.includes('challenges.cloudflare.com') ||
-            h.includes('claude.ai') ||
-            h.includes('openai.com') ||
-            h.includes('chatgpt.com') ||
-            h.includes('accounts.google.com') ||
-            h.includes('apple.com') ||
-            h.includes('brave.com') ||
+            isHost('challenges.cloudflare.com') ||
+            isHost('claude.ai') ||
+            isHost('openai.com') ||
+            isHost('chatgpt.com') ||
+            isHost('accounts.google.com') ||
+            isHost('apple.com') ||
+            isHost('brave.com') ||
             s.includes('__cf_chl') ||
             p.includes('/cdn-cgi/challenge') ||
             p.includes('turnstile')
@@ -395,7 +396,7 @@ class DoHSettingsDialog(QDialog):
                 border-color: #38bdf8;
             }
             QPushButton.save-btn {
-                background: linear-gradient(135deg, #0284c7, #38bdf8);
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0284c7, stop:1 #38bdf8);
                 color: white;
                 font-weight: bold;
                 border-radius: 8px;
@@ -485,15 +486,36 @@ class DoHSettingsDialog(QDialog):
 
 
 class TabCookieCleaner:
-    """Manages cleaning cookies for a closed tab's host."""
+    """Tracks cookies per profile and deletes cookies for a closed tab's host when enabled."""
 
-    @staticmethod
-    def clean_cookies_for_url(profile: QWebEngineProfile, url_str: str):
+    _tracked_profiles: Dict[int, list] = {}
+    _connected_profiles: set = set()
+
+    @classmethod
+    def _ensure_tracking(cls, profile: QWebEngineProfile):
+        pid = id(profile)
+        if pid in cls._connected_profiles:
+            return
+        store = profile.cookieStore()
+        bucket = []
+        cls._tracked_profiles[pid] = bucket
+
+        def _on_added(cookie):
+            if len(bucket) >= 4000:
+                del bucket[:1000]
+            bucket.append(cookie)
+
+        store.cookieAdded.connect(_on_added)
+        store.loadAllCookies()
+        cls._connected_profiles.add(pid)
+
+    @classmethod
+    def clean_cookies_for_url(cls, profile: QWebEngineProfile, url_str: str):
         if not url_str or url_str.startswith(("about:", "xbrowser:", "chrome:", "view-source:")):
             return
         try:
             parsed = urllib.parse.urlparse(url_str)
-            host = parsed.netloc.split(":")[0] if parsed.netloc else ""
+            host = (parsed.hostname or "").lower()
             if not host:
                 return
 
@@ -501,6 +523,17 @@ class TabCookieCleaner:
             settings = SettingsManager()
             if not settings.get("privacy", "clean_cookies_on_tab_close", False):
                 return
-            _store = profile.cookieStore()
+            cls._ensure_tracking(profile)
+            store = profile.cookieStore()
+            pid = id(profile)
+            bucket = cls._tracked_profiles.get(pid, [])
+            remaining = []
+            for cookie in bucket:
+                c_dom = (cookie.domain() or "").lstrip(".").lower()
+                if c_dom and (host == c_dom or host.endswith("." + c_dom)):
+                    store.deleteCookie(cookie)
+                else:
+                    remaining.append(cookie)
+            cls._tracked_profiles[pid] = remaining
         except Exception as e:
             print(f"[CookieCleaner Error] {e}")

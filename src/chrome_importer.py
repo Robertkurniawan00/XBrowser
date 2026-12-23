@@ -208,7 +208,7 @@ class ChromeDataImporter:
             for row in cursor.fetchall():
                 url = row[0]
                 title = row[1] or url
-                if url and not url.startswith(("chrome://", "about:")):
+                if url and str(url).lower().startswith(("http://", "https://")):
                     items.append({
                         "title": title,
                         "url": url,

@@ -172,8 +172,17 @@ class PhishingDetector:
             except Exception:
                 pass
 
-        # Tier 3: Raw IP credential harvesting
-        if IPV4_REGEX.match(netloc):
+        # Tier 3: Raw IP credential harvesting (handles IPv4, IPv6, decimal/hex/octal)
+        is_raw_ip = bool(IPV4_REGEX.match(netloc))
+        if not is_raw_ip:
+            import ipaddress
+            host_only = (parsed.hostname or "").strip("[]")
+            try:
+                ipaddress.ip_address(host_only)
+                is_raw_ip = True
+            except ValueError:
+                pass
+        if is_raw_ip:
             sensitive_paths = ["/login", "/signin", "/auth", "/admin", "/banking", "/account", "/verify"]
             if any(sp in path for sp in sensitive_paths):
                 return ThreatReport(

@@ -332,9 +332,20 @@ def get_chrome_api_polyfill(
     window.chrome.cookies = window.chrome.cookies || {{
         get: function(details, callback) {{
             return new Promise((resolve) => {{
-                let name = details ? details.name : "";
-                let match = document.cookie.match(new RegExp('(^|;\\s*)(' + name + ')=([^;]*)'));
-                let cookie = match ? {{name: name, value: decodeURIComponent(match[3])}} : null;
+                let name = details ? String(details.name || "") : "";
+                let cookie = null;
+                if (name) {{
+                    let parts = document.cookie.split(';');
+                    for (let i = 0; i < parts.length; i++) {{
+                        let idx = parts[i].indexOf('=');
+                        if (idx === -1) continue;
+                        let k = parts[i].slice(0, idx).trim();
+                        if (k === name) {{
+                            cookie = {{name: name, value: decodeURIComponent(parts[i].slice(idx + 1).trim())}};
+                            break;
+                        }}
+                    }}
+                }}
                 if (callback) callback(cookie);
                 resolve(cookie);
             }});
@@ -603,25 +614,39 @@ class ExtensionEngine(QObject):
                 elif isinstance(bg_data.get("scripts"), list) and bg_data["scripts"]:
                     ext.background_script = bg_data["scripts"][0]
 
+            def _safe_ext_join(rel_path: str) -> str:
+                if not rel_path or os.path.isabs(rel_path):
+                    return ""
+                base_r = os.path.normcase(os.path.realpath(folder_path))
+                cand_r = os.path.realpath(os.path.join(folder_path, rel_path))
+                try:
+                    if os.path.commonpath([base_r, os.path.normcase(cand_r)]) == base_r:
+                        return cand_r
+                except ValueError:
+                    pass
+                return ""
+
             action_data = manifest.get("action") or manifest.get("browser_action") or {}
             if action_data:
                 pop = action_data.get("default_popup", "")
                 if pop:
-                    ext.action_popup = os.path.join(folder_path, pop)
+                    ext.action_popup = _safe_ext_join(pop)
                 ext.action_title = action_data.get("default_title", name)
                 icon_data = action_data.get("default_icon", "")
                 if isinstance(icon_data, str) and icon_data:
-                    ext.action_icon = os.path.join(folder_path, icon_data)
+                    ext.action_icon = _safe_ext_join(icon_data)
                 elif isinstance(icon_data, dict) and icon_data:
                     largest = sorted(icon_data.keys(), key=lambda k: int(k) if str(k).isdigit() else 0)[-1]
-                    ext.action_icon = os.path.join(folder_path, icon_data[largest])
+                    ext.action_icon = _safe_ext_join(icon_data[largest])
 
             icons_dict = manifest.get("icons", {})
             if icons_dict:
                 for sz, rel_p in icons_dict.items():
-                    ext.icons[sz] = os.path.join(folder_path, rel_p)
-                    if not ext.action_icon:
-                        ext.action_icon = ext.icons[sz]
+                    safe_icon = _safe_ext_join(rel_p)
+                    if safe_icon:
+                        ext.icons[sz] = safe_icon
+                        if not ext.action_icon:
+                            ext.action_icon = safe_icon
 
             self.extensions[ext_id] = ext
             if not is_init:
@@ -724,10 +749,17 @@ class ExtensionEngine(QObject):
 
     @staticmethod
     def _safe_extract_archive(zf: zipfile.ZipFile, dest_dir: str):
-        abs_dest = os.path.abspath(dest_dir)
+        import stat
+        base_dest = os.path.normcase(os.path.realpath(dest_dir))
         for member in zf.infolist():
-            target_path = os.path.abspath(os.path.join(dest_dir, member.filename))
-            if not target_path.startswith(abs_dest + os.sep) and target_path != abs_dest:
+            mode = (member.external_attr >> 16) & 0xFFFF
+            if stat.S_ISLNK(mode):
+                raise ValueError(f"Symlink entry disallowed in extension archive: {member.filename}")
+            target_path = os.path.normcase(os.path.realpath(os.path.join(dest_dir, member.filename)))
+            try:
+                if os.path.commonpath([base_dest, target_path]) != base_dest:
+                    raise ValueError(f"Zip Slip traversal attempt detected in archive entry: {member.filename}")
+            except ValueError:
                 raise ValueError(f"Zip Slip traversal attempt detected in archive entry: {member.filename}")
         if sys.version_info >= (3, 12):
             zf.extractall(dest_dir, filter="data")
@@ -799,8 +831,14 @@ class ExtensionEngine(QObject):
         if ext_id in self.extensions:
             self.stop_background_runner(ext_id)
             ext = self.extensions.pop(ext_id)
-            if ext and os.path.isdir(ext.root_dir) and ext.root_dir.startswith(EXTENSIONS_STORAGE_DIR):
-                shutil.rmtree(ext.root_dir, ignore_errors=True)
+            if ext and os.path.isdir(ext.root_dir):
+                try:
+                    base_ext = os.path.normcase(os.path.realpath(EXTENSIONS_STORAGE_DIR))
+                    target_ext = os.path.normcase(os.path.realpath(ext.root_dir))
+                    if os.path.commonpath([base_ext, target_ext]) == base_ext and target_ext != base_ext:
+                        shutil.rmtree(ext.root_dir, ignore_errors=True)
+                except ValueError:
+                    pass
             self._save_state()
 
     def get_all_extensions(self) -> List[ExtensionMetadata]:
@@ -994,11 +1032,14 @@ class ExtensionPopupDialog(QDialog):
         if extension.action_popup and os.path.exists(extension.action_popup):
             self.web_view.load(QUrl.fromLocalFile(extension.action_popup))
         else:
-            desc = extension.description or "Ekstensi Chrome/Opera aktif."
+            import html as _html
+            desc = _html.escape(str(extension.description or "Ekstensi Chrome/Opera aktif."))
+            safe_name = _html.escape(str(extension.name))
+            safe_ver = _html.escape(str(extension.version))
             self.web_view.setHtml(f"""
                 <body style='background:#1e293b; color:#f8fafc; font-family:sans-serif; padding:20px;'>
-                    <h3 style='color:#a78bfa;'>{extension.name}</h3>
-                    <p style='color:#94a3b8; font-size:12px;'>Versi: {extension.version}</p>
+                    <h3 style='color:#a78bfa;'>{safe_name}</h3>
+                    <p style='color:#94a3b8; font-size:12px;'>Versi: {safe_ver}</p>
                     <p>{desc}</p>
                 </body>
             """)

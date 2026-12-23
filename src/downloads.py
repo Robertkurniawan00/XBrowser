@@ -199,7 +199,8 @@ class AcceleratedItemWidget(QFrame):
         dangerous_exts = {
             ".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".vbe",
             ".jse", ".wsf", ".wsh", ".scr", ".pif", ".com", ".hta",
-            ".reg", ".cpl", ".jar", ".lnk",
+            ".reg", ".cpl", ".jar", ".lnk", ".py", ".pyw", ".js",
+            ".dll", ".msc", ".chm", ".iso", ".img", ".url", ".scf",
         }
         if ext in dangerous_exts:
             reply = QMessageBox.warning(

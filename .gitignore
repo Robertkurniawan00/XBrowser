@@ -69,3 +69,4 @@ test_output/
 
 # Local Runtime User Data & Cache
 .xbrowser/
+.gemini/

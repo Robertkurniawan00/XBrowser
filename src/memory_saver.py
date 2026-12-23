@@ -583,7 +583,7 @@ class MemorySaverDialog(QDialog):
         self.btn_snooze_all.setFixedHeight(36)
         self.btn_snooze_all.setStyleSheet("""
             QPushButton {
-                background: linear-gradient(135deg, #0284c7, #2563eb);
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0284c7, stop:1 #2563eb);
                 color: #ffffff;
                 font-size: 13px;
                 font-weight: 600;
@@ -591,7 +591,7 @@ class MemorySaverDialog(QDialog):
                 border-radius: 6px;
             }
             QPushButton:hover {
-                background: linear-gradient(135deg, #0369a1, #1d4ed8);
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0369a1, stop:1 #1d4ed8);
             }
         """)
         self.btn_snooze_all.clicked.connect(self._on_snooze_all_clicked)

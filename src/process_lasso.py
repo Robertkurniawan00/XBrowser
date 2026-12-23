@@ -106,6 +106,19 @@ class ProcessLassoOptimizer(QObject):
                     ]
 
                 my_pid = os.getpid()
+                kernel32.CreateToolhelp32Snapshot.argtypes = [ctypes.c_ulong, ctypes.c_ulong]
+                kernel32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+                kernel32.Process32First.argtypes = [ctypes.c_void_p, ctypes.POINTER(PROCESSENTRY32)]
+                kernel32.Process32First.restype = ctypes.c_int
+                kernel32.Process32Next.argtypes = [ctypes.c_void_p, ctypes.POINTER(PROCESSENTRY32)]
+                kernel32.Process32Next.restype = ctypes.c_int
+                kernel32.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+                kernel32.OpenProcess.restype = ctypes.c_void_p
+                kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+                kernel32.SetPriorityClass.restype = ctypes.c_int
+                kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+                kernel32.CloseHandle.restype = ctypes.c_int
+
                 hSnapshot = kernel32.CreateToolhelp32Snapshot(2, 0)
                 invalid_handle = ctypes.c_void_p(-1).value
                 if hSnapshot and hSnapshot != invalid_handle:
@@ -115,9 +128,8 @@ class ProcessLassoOptimizer(QObject):
                     if kernel32.Process32First(hSnapshot, ctypes.byref(pe)):
                         while True:
                             exe_name = pe.szExeFile.decode("utf-8", errors="ignore").lower()
-                            if pe.th32ParentProcessID == my_pid or (
-                                "qtwebengineprocess" in exe_name and pe.th32ParentProcessID == my_pid
-                            ):
+                            # Only throttle QtWebEngine renderer children (never throttle tor.exe)
+                            if "qtwebengineprocess" in exe_name and pe.th32ParentProcessID == my_pid:
                                 pids.append(pe.th32ProcessID)
                             if not kernel32.Process32Next(hSnapshot, ctypes.byref(pe)):
                                 break
@@ -151,8 +163,11 @@ class ProcessLassoOptimizer(QObject):
                 pmc.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS)
                 kernel32 = ctypes.windll.kernel32
                 kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+                psapi = ctypes.windll.psapi
+                psapi.GetProcessMemoryInfo.argtypes = [ctypes.c_void_p, ctypes.POINTER(PROCESS_MEMORY_COUNTERS), ctypes.c_ulong]
+                psapi.GetProcessMemoryInfo.restype = ctypes.c_int
                 handle = kernel32.GetCurrentProcess()
-                if ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(handle), ctypes.byref(pmc), pmc.cb):
+                if psapi.GetProcessMemoryInfo(ctypes.c_void_p(handle), ctypes.byref(pmc), pmc.cb):
                     return pmc.WorkingSetSize / 1048576
             except Exception:
                 pass

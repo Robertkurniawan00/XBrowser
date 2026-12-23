@@ -21,11 +21,14 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 
 def sanitize_filename(name: str) -> str:
-    """Sanitizes filename against path traversal and illegal OS characters."""
+    """Sanitizes filename against path traversal, reserved DOS names, and illegal OS characters."""
     if not name:
         return ""
     clean = os.path.basename(name.replace("\\", "/"))
     clean = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", clean).strip(". ")
+    stem = os.path.splitext(clean)[0].upper()
+    if stem in {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}:
+        clean = f"_{clean}"
     return clean
 
 
@@ -72,7 +75,12 @@ class ChunkWorker:
             )
             req = urllib.request.Request(self.url, headers=req_headers)
             with urllib.request.urlopen(req, timeout=30) as resp:
-                mode = "ab" if existing_size > 0 else "wb"
+                status_code = getattr(resp, "status", resp.getcode() if hasattr(resp, "getcode") else 200)
+                if self.start_byte > 0 and status_code != 206:
+                    raise RuntimeError(f"Server ignored Range header (HTTP {status_code}); cannot resume chunk safely.")
+                if status_code == 200 and existing_size > 0:
+                    existing_size = 0
+                mode = "ab" if (existing_size > 0 and status_code == 206) else "wb"
                 with open(self.part_file, mode) as fp:
                     chunk_size = 32768 if self.speed_limit_kbps > 0 else 65536
                     while not cancel_event.is_set():

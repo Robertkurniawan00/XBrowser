@@ -213,34 +213,78 @@ READER_HTML_TEMPLATE = """<!DOCTYPE html>
 
 
 def sanitize_reader_html(raw_html: str) -> str:
-    """Strips executable tags, event handlers, and dangerous URL schemes from extracted content."""
+    """Strict allowlist HTML serializer using stdlib HTMLParser (prevents regex-bypass XSS)."""
     if not raw_html:
         return ""
-    cleaned = re.sub(
-        r"<(script|style|iframe|object|embed|applet|meta|link)\b[^>]*>.*?</\1>",
-        "",
-        raw_html,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-    cleaned = re.sub(
-        r"<(script|style|iframe|object|embed|applet|meta|link)\b[^>]*\/?>",
-        "",
-        cleaned,
-        flags=re.IGNORECASE,
-    )
-    cleaned = re.sub(
-        r"""\s+on[a-z]+\s*=\s*(["'][^"']*["']|[^\s>]+)""",
-        "",
-        cleaned,
-        flags=re.IGNORECASE,
-    )
-    cleaned = re.sub(
-        r"""(href|src)\s*=\s*["']\s*(javascript|data|vbscript):[^"']*["']""",
-        "",
-        cleaned,
-        flags=re.IGNORECASE,
-    )
-    return cleaned
+    from html.parser import HTMLParser
+    import urllib.parse
+
+    ALLOWED_TAGS = {
+        "p", "br", "h1", "h2", "h3", "h4", "h5", "h6",
+        "blockquote", "ul", "ol", "li", "b", "strong", "i", "em",
+        "u", "code", "pre", "span", "div", "a", "img", "hr", "figure", "figcaption",
+    }
+    VOID_TAGS = {"br", "img", "hr"}
+    DROP_CONTENT_TAGS = {"script", "style", "iframe", "object", "noscript"}
+
+    class _SafeReaderParser(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.out = []
+            self._drop_stack = []
+
+        def handle_startendtag(self, tag, attrs):
+            # Self-closing tags never stay open on _drop_stack
+            t = tag.lower()
+            if t in DROP_CONTENT_TAGS or self._drop_stack or t not in ALLOWED_TAGS:
+                return
+            self.handle_starttag(tag, attrs)
+
+        def handle_starttag(self, tag, attrs):
+            t = tag.lower()
+            if t in DROP_CONTENT_TAGS:
+                self._drop_stack.append(t)
+                return
+            if self._drop_stack or t not in ALLOWED_TAGS:
+                return
+            safe_attrs = []
+            for k, v in attrs:
+                kl = k.lower()
+                val = (v or "").strip()
+                if t == "a" and kl == "href":
+                    scheme = urllib.parse.urlparse(val).scheme.lower()
+                    if scheme in ("http", "https", "mailto"):
+                        safe_attrs.append(f'href="{html.escape(val, quote=True)}"')
+                        safe_attrs.append('rel="noopener noreferrer"')
+                elif t == "img" and kl == "src":
+                    scheme = urllib.parse.urlparse(val).scheme.lower()
+                    if scheme in ("http", "https"):
+                        safe_attrs.append(f'src="{html.escape(val, quote=True)}"')
+                elif t == "img" and kl == "alt":
+                    safe_attrs.append(f'alt="{html.escape(val, quote=True)}"')
+            attr_str = (" " + " ".join(safe_attrs)) if safe_attrs else ""
+            self.out.append(f"<{t}{attr_str}>")
+
+        def handle_endtag(self, tag):
+            t = tag.lower()
+            if t in DROP_CONTENT_TAGS:
+                if t in self._drop_stack:
+                    # Pop down to matching tag
+                    while self._drop_stack and self._drop_stack.pop() != t:
+                        pass
+                return
+            if self._drop_stack or t not in ALLOWED_TAGS or t in VOID_TAGS:
+                return
+            self.out.append(f"</{t}>")
+
+        def handle_data(self, data):
+            if not self._drop_stack:
+                self.out.append(html.escape(data))
+
+    parser = _SafeReaderParser()
+    parser.feed(raw_html)
+    parser.close()
+    return "".join(parser.out)
 
 
 def toggle_reader_mode(view: QWebEngineView):

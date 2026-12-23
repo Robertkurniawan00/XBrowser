@@ -32,11 +32,12 @@ XBrowser is a lightweight desktop web browser designed for local privacy control
 
 | Area | Functionality |
 | :--- | :--- |
-| **Privacy & Security** | Integrated Tor network proxy, WebRTC IP leak prevention, phishing domain blocker, encrypted password vault. |
-| **Workspaces & Tabs** | Isolated workspace containers, dual-tab split view, speed dial dashboard, full-text history search. |
-| **Media Playback** | Native YouTube ad blocking, picture-in-picture (PiP) window, GPU-accelerated video decoding. |
-| **Extensions** | Manifest V2/V3 extension loader, custom content script injection, toolbar action popup support. |
-| **Performance** | Memory footprint trimming via Win32 APIs, renderer process limits, background tab throttling. |
+| **Privacy & Security** | Tor SOCKS5 routing with fail-closed behavior and cookie-authenticated ControlPort (`control_auth_cookie`), WebRTC LAN-IP guard, per-domain cookie cleaner on tab close, IPv4/IPv6/IDN phishing detector, DPAPI password vault (preserves ciphertext on decrypt failure). |
+| **Content Shields** | Thread-safe domain-boundary tracker/ad blocker with `block_trackers` enforcement, HTTPS-First upgrades, tracking-parameter stripping, and native YouTube ad blocking. |
+| **Safe Browsing Surfaces** | Allowlist `HTMLParser` sanitizer for Reader Mode, escaped Speed Dial rendering with strict bookmark scheme allowlisting, plain-text AI Summarizer labels, and hardened `xbrowser://play-media` / `xbrowser://proceed-dangerous` handlers. |
+| **Workspaces & Tabs** | Isolated workspace containers (off-the-record Tor Privacy profile, Personal, Work & Tools), workspace-aware split view, speed dial dashboard, history drawer, and Chrome/Brave importers (`http`/`https` allowlisted). |
+| **Extensions** | Unpacked & archive Manifest V2/V3 extension loader with `xbrowser-ext://` scheme registration, manifest path containment, symlink-safe ZIP extraction, and escaped popup fallback UI. |
+| **Performance** | Dynamic Chromium flags (Site Isolation always preserved), Win32 64-bit safe working-set trimming, renderer-only ProBalance throttling (never throttles `tor.exe`), and verified HTTP `206` chunked downloads with Windows reserved-name sanitization. |
 
 ---
 
@@ -93,7 +94,7 @@ To compile a standalone Windows executable (`dist/XBrowser/XBrowser.exe`):
 python build_exe.py
 ```
 
-The script builds the standalone application with PyInstaller, bundles the Tor runtime and icon assets, and updates Windows shortcut associations.
+The script builds the standalone application with PyInstaller (`upx=False` to reduce AV false positives and DLL corruption risk), bundles the Tor runtime (when placed under `bin/tor/`) and icon assets, and updates Windows shortcut associations. Crash reports for windowed builds are logged to `~/.xbrowser/logs/crash.log`.
 
 ---
 

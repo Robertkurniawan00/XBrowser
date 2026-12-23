@@ -208,9 +208,9 @@ class MainWindow(QMainWindow):
             ws.setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, not is_low_ram)
             ws.setAttribute(QWebEngineSettings.WebAttribute.ErrorPageEnabled, True)
             ws.setAttribute(QWebEngineSettings.WebAttribute.FocusOnNavigationEnabled, True)
-            ws.setAttribute(QWebEngineSettings.WebAttribute.AllowRunningInsecureContent, True)
-            ws.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
-            ws.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
+            ws.setAttribute(QWebEngineSettings.WebAttribute.AllowRunningInsecureContent, False)
+            ws.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, False)
+            ws.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, False)
             ws.setAttribute(QWebEngineSettings.WebAttribute.ForceDarkMode, False)
 
             if is_low_ram:
@@ -229,7 +229,8 @@ class MainWindow(QMainWindow):
         self.profile_personal = QWebEngineProfile("xbrowser_personal", self)
         _configure_profile(self.profile_personal, cache_mb=256, no_disk=False)
 
-        self.profile_tor = QWebEngineProfile("xbrowser_tor", self)
+        # Unnamed QWebEngineProfile is strictly off-the-record (in-memory only)
+        self.profile_tor = QWebEngineProfile(self)
         _configure_profile(self.profile_tor, no_disk=True)
 
         self.profile_work = QWebEngineProfile("xbrowser_work", self)
@@ -1226,11 +1227,12 @@ class MainWindow(QMainWindow):
         if url_str.startswith("xbrowser://play-media"):
             parsed = urllib.parse.urlparse(url_str)
             params = urllib.parse.parse_qs(parsed.query)
-            media_url = params.get("url", [""])[0]
+            media_url = params.get("url", [""])[0].strip()
             title = params.get("title", ["Media Stream"])[0]
             if media_url:
-                if media_url.lower().startswith("file:"):
-                    print(f"[SECURITY ALERT] Disallowed playing local file via xbrowser://play-media: {media_url}")
+                m_scheme = urllib.parse.urlparse(media_url).scheme.lower()
+                if m_scheme not in ("http", "https"):
+                    print(f"[SECURITY ALERT] Disallowed non-HTTP(S) scheme via xbrowser://play-media: {media_url}")
                     return True
                 QTimer.singleShot(20, lambda u=media_url, t=title: self.pip_window.play_media(u, t))
             return True
@@ -1276,11 +1278,12 @@ class MainWindow(QMainWindow):
         if url_str.startswith("xbrowser://proceed-dangerous"):
             parsed = urllib.parse.urlparse(url_str)
             params = urllib.parse.parse_qs(parsed.query)
-            target = params.get("url", [""])[0]
+            target = params.get("url", [""])[0].strip()
             if target:
-                domain = urllib.parse.urlparse(target).netloc
-                if ":" in domain:
-                    domain = domain.split(":")[0]
+                t_parsed = urllib.parse.urlparse(target)
+                if t_parsed.scheme.lower() not in ("http", "https") or not t_parsed.hostname:
+                    return True
+                domain = t_parsed.hostname
                 from src.phishing_detector import get_phishing_detector
                 get_phishing_detector().bypass_domain(domain)
                 v = self._active_view()

@@ -145,7 +145,11 @@ class PasswordVault:
                     raw = json.load(f)
                 for item in raw:
                     enc_pwd = item.get("enc_pwd", "")
-                    item["password"] = decrypt_vault_secret(enc_pwd)
+                    dec = decrypt_vault_secret(enc_pwd)
+                    item["password"] = dec
+                    if enc_pwd and not dec:
+                        # Keep original ciphertext so a later save() cannot wipe it
+                        item["_preserved_enc_pwd"] = enc_pwd
                     self.entries.append(item)
             except Exception as e:
                 print("[!] Vault load error:", e)
@@ -156,8 +160,12 @@ class PasswordVault:
             to_save = []
             for item in self.entries:
                 cp = dict(item)
+                preserved = cp.pop("_preserved_enc_pwd", "")
                 raw_pwd = cp.pop("password", "")
-                cp["enc_pwd"] = encrypt_vault_secret(raw_pwd)
+                if not raw_pwd and preserved:
+                    cp["enc_pwd"] = preserved
+                else:
+                    cp["enc_pwd"] = encrypt_vault_secret(raw_pwd)
                 to_save.append(cp)
             tmp_file = f"{VAULT_FILE}.tmp"
             with open(tmp_file, "w", encoding="utf-8") as f:
@@ -327,7 +335,7 @@ class PasswordVaultDialog(QDialog):
     def _save_entry(self):
         d = self.domain_input.text().strip()
         u = self.user_input.text().strip()
-        p = self.pwd_input.text().strip()
+        p = self.pwd_input.text()
         if not d or not u or not p:
             QMessageBox.warning(self, "Peringatan", "Semua kolom harus diisi.")
             return
