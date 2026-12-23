@@ -87,6 +87,7 @@ class AcceleratedItemWidget(QFrame):
         self.pause_btn.setFixedSize(26, 26)
         self.pause_btn.setIcon(get_icon("pause", "#38bdf8", 12))
         self.pause_btn.setToolTip("Jeda / Lanjut")
+        self.pause_btn.setAccessibleName("Jeda atau lanjutkan unduhan")
         self.pause_btn.clicked.connect(self._toggle_pause)
         top_row.addWidget(self.pause_btn)
 
@@ -94,6 +95,7 @@ class AcceleratedItemWidget(QFrame):
         self.cancel_btn.setFixedSize(26, 26)
         self.cancel_btn.setIcon(get_icon("close", "#ef4444", 12))
         self.cancel_btn.setToolTip("Batalkan")
+        self.cancel_btn.setAccessibleName("Batalkan unduhan")
         self.cancel_btn.clicked.connect(self.task.cancel)
         top_row.addWidget(self.cancel_btn)
 
@@ -393,7 +395,13 @@ class AddDownloadDialog(QDialog):
         btn_row = QHBoxLayout()
         btn_row.addStretch()
         cancel_btn = QPushButton("Batal")
-        cancel_btn.setStyleSheet("background-color: #334155;")
+        c_bg = "#334155" if self.is_dark else "#e2e8f0"
+        c_fg = "#f8fafc" if self.is_dark else "#0f172a"
+        c_hv = "#475569" if self.is_dark else "#cbd5e1"
+        cancel_btn.setStyleSheet(
+            f"QPushButton {{ background-color: {c_bg}; color: {c_fg}; }} "
+            f"QPushButton:hover {{ background-color: {c_hv}; }}"
+        )
         cancel_btn.clicked.connect(self.reject)
         btn_row.addWidget(cancel_btn)
 

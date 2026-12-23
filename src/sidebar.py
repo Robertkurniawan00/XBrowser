@@ -44,6 +44,7 @@ class SidebarButton(QPushButton):
     def __init__(self, icon_or_name: Union[str, QIcon], tooltip: str, parent=None):
         super().__init__(parent)
         self.setToolTip(tooltip)
+        self.setAccessibleName(tooltip)
         self.setFixedSize(40, 40)
         self.setCheckable(True)
         self.setIconSize(QSize(20, 20))
@@ -673,6 +674,22 @@ class SidebarWidget(QFrame):
             b.setStyleSheet(btn_style)
         for sb in self.findChildren(SidebarButton):
             sb.update_icon_theme(is_dark)
+        if hasattr(self, "ram_hud"):
+            hud_bg = "#1e293b" if is_dark else "#ffffff"
+            hud_bd = "#334155" if is_dark else "#cbd5e1"
+            self.ram_hud.setStyleSheet(f"""
+                QFrame {{
+                    background-color: {hud_bg};
+                    border: 1px solid {hud_bd};
+                    border-radius: 8px;
+                }}
+                QFrame:hover {{
+                    border-color: #22c55e;
+                }}
+            """)
+        if hasattr(self, "ram_icon_lbl"):
+            icon_col_ram = "#facc15" if is_dark else "#ca8a04"
+            self.ram_icon_lbl.setPixmap(get_icon("bolt", icon_col_ram, 13).pixmap(13, 13))
         if hasattr(self, "drawer") and hasattr(self.drawer, "refresh_theme"):
             self.drawer.refresh_theme(is_dark)
 
@@ -744,9 +761,10 @@ class SidebarWidget(QFrame):
         rh_layout.setContentsMargins(2, 4, 2, 4)
         rh_layout.setSpacing(2)
 
-        self.ram_icon_lbl = QLabel("⚡")
+        self.ram_icon_lbl = QLabel()
         self.ram_icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.ram_icon_lbl.setStyleSheet("font-size: 11px; background: transparent; border: none;")
+        self.ram_icon_lbl.setPixmap(get_icon("bolt", "#facc15", 13).pixmap(13, 13))
+        self.ram_icon_lbl.setStyleSheet("background: transparent; border: none;")
         rh_layout.addWidget(self.ram_icon_lbl)
 
         self.ram_val_lbl = QLabel("-- MB")

@@ -338,7 +338,7 @@ class MainWindow(QMainWindow):
                 get_icon("sun" if is_dark else "moon", "#f59e0b" if is_dark else icon_col, 16)
             )
             self.theme_btn.setToolTip(
-                f"Ganti Tema: {'Beralih ke Light Mode' if is_dark else 'Beralih ke Dark Mode'}"
+                f"Ganti Tema: {'Beralih ke Mode Terang' if is_dark else 'Beralih ke Mode Gelap'}"
             )
         if hasattr(self, "appearance_btn"):
             self.appearance_btn.setStyleSheet(btn_style)
@@ -434,6 +434,14 @@ class MainWindow(QMainWindow):
             self.bookmark_bar.refresh_theme(is_dark)
         if hasattr(self, "sidebar") and hasattr(self.sidebar, "refresh_theme"):
             self.sidebar.refresh_theme(is_dark)
+        if hasattr(self, "find_bar"):
+            self._apply_find_bar_theme(is_dark)
+        if hasattr(self, "toast_banner"):
+            t_bg = "#1e293b" if is_dark else "#0f172a"
+            self.toast_banner.setStyleSheet(
+                f"background-color: {t_bg}; color: #f8fafc; border: 1px solid #38bdf8; "
+                "border-radius: 10px; padding: 8px 16px; font-size: 12px; font-weight: 600;"
+            )
 
     def _build_ui(self) -> None:
         central = QWidget(self)
@@ -460,6 +468,20 @@ class MainWindow(QMainWindow):
             lambda u: self._active_view().load(QUrl(u)) if self._active_view() else None
         )
         root_layout.addWidget(self.bookmark_bar)
+
+        # In-page Find Bar (Ctrl+F)
+        self.find_bar = self._create_find_bar()
+        self.find_bar.hide()
+        root_layout.addWidget(self.find_bar)
+
+        # Non-blocking Toast Banner
+        self.toast_banner = QLabel(self)
+        self.toast_banner.setObjectName("XBrowserToastBanner")
+        self.toast_banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.toast_banner.hide()
+        self._toast_timer = QTimer(self)
+        self._toast_timer.setSingleShot(True)
+        self._toast_timer.timeout.connect(self.toast_banner.hide)
 
         body_widget = QWidget()
         body_layout = QHBoxLayout(body_widget)
@@ -519,6 +541,8 @@ class MainWindow(QMainWindow):
         self.min_btn.setIcon(get_icon("minimize", "#cbd5e1", 14))
         self.min_btn.setIconSize(QSize(14, 14))
         self.min_btn.setStyleSheet(btn_caption_style)
+        self.min_btn.setToolTip("Perkecil Jendela")
+        self.min_btn.setAccessibleName("Perkecil Jendela")
         self.min_btn.clicked.connect(self.showMinimized)
         tb_layout.addWidget(self.min_btn)
 
@@ -527,6 +551,8 @@ class MainWindow(QMainWindow):
         self.max_btn.setIcon(get_icon("restore" if self.isMaximized() else "maximize", "#cbd5e1", 14))
         self.max_btn.setIconSize(QSize(14, 14))
         self.max_btn.setStyleSheet(btn_caption_style)
+        self.max_btn.setToolTip("Maksimalkan / Pulihkan")
+        self.max_btn.setAccessibleName("Maksimalkan atau Pulihkan Jendela")
         self.max_btn.clicked.connect(self._toggle_maximize)
         tb_layout.addWidget(self.max_btn)
 
@@ -534,6 +560,8 @@ class MainWindow(QMainWindow):
         self.close_btn.setFixedSize(44, 40)
         self.close_btn.setIcon(get_icon("close", "#cbd5e1", 14))
         self.close_btn.setIconSize(QSize(14, 14))
+        self.close_btn.setToolTip("Tutup XBrowser")
+        self.close_btn.setAccessibleName("Tutup XBrowser")
         self.close_btn.setStyleSheet("""
             QPushButton {
                 background: transparent;
@@ -595,7 +623,8 @@ class MainWindow(QMainWindow):
         self.back_btn.setIcon(get_icon("back", icon_col, 16))
         self.back_btn.setIconSize(QSize(16, 16))
         self.back_btn.setStyleSheet(btn_style)
-        self.back_btn.setToolTip("Kembali")
+        self.back_btn.setToolTip("Kembali (Alt+Left)")
+        self.back_btn.setAccessibleName("Kembali")
         self.back_btn.clicked.connect(
             lambda: self._active_view().back() if self._active_view() else None
         )
@@ -605,7 +634,8 @@ class MainWindow(QMainWindow):
         self.fwd_btn.setIcon(get_icon("forward", icon_col, 16))
         self.fwd_btn.setIconSize(QSize(16, 16))
         self.fwd_btn.setStyleSheet(btn_style)
-        self.fwd_btn.setToolTip("Maju")
+        self.fwd_btn.setToolTip("Maju (Alt+Right)")
+        self.fwd_btn.setAccessibleName("Maju")
         self.fwd_btn.clicked.connect(
             lambda: self._active_view().forward() if self._active_view() else None
         )
@@ -615,7 +645,8 @@ class MainWindow(QMainWindow):
         self.reload_btn.setIcon(get_icon("reload", icon_col, 16))
         self.reload_btn.setIconSize(QSize(16, 16))
         self.reload_btn.setStyleSheet(btn_style)
-        self.reload_btn.setToolTip("Muat Ulang")
+        self.reload_btn.setToolTip("Muat Ulang (Ctrl+R / F5)")
+        self.reload_btn.setAccessibleName("Muat Ulang")
         self.reload_btn.clicked.connect(self._toggle_reload)
 
         self.home_btn = QPushButton()
@@ -624,6 +655,7 @@ class MainWindow(QMainWindow):
         self.home_btn.setIconSize(QSize(16, 16))
         self.home_btn.setStyleSheet(btn_style)
         self.home_btn.setToolTip("Halaman Awal (Speed Dial)")
+        self.home_btn.setAccessibleName("Halaman Awal")
         self.home_btn.clicked.connect(
             lambda: self._active_view().load_start_page() if self._active_view() else None
         )
@@ -689,6 +721,7 @@ class MainWindow(QMainWindow):
             }
         """)
         self.yt_download_btn.setToolTip("Unduh Video atau Audio YouTube (MP4 1080p, 720p, MP3)")
+        self.yt_download_btn.setAccessibleName("Unduh Media YouTube")
         self.yt_download_btn.clicked.connect(lambda: self._open_youtube_downloader())
         self.yt_download_btn.setVisible(False)
         omni_layout.addWidget(self.yt_download_btn)
@@ -711,7 +744,8 @@ class MainWindow(QMainWindow):
                 background-color: #ea580c;
             }
         """)
-        self.shields_btn.setToolTip("Brave X-Shields Tracker & Ad Protection")
+        self.shields_btn.setToolTip("Perlindungan Iklan & Pelacak (X-Shields)")
+        self.shields_btn.setAccessibleName("X-Shields")
         self.shields_btn.clicked.connect(self._open_shields_popover)
         omni_layout.addWidget(self.shields_btn)
 
@@ -733,7 +767,8 @@ class MainWindow(QMainWindow):
                 background-color: rgba(124, 58, 237, 0.35);
             }
         """)
-        self.tor_btn.setToolTip("Pusat Koneksi Tor Asli (Klik untuk kontrol & verifikasi IP)")
+        self.tor_btn.setToolTip("Pusat Koneksi Tor Asli (Kontrol & Verifikasi IP)")
+        self.tor_btn.setAccessibleName("Koneksi Tor")
         self.tor_btn.clicked.connect(self._open_tor_circuit)
         omni_layout.addWidget(self.tor_btn)
 
@@ -744,7 +779,8 @@ class MainWindow(QMainWindow):
         self.reader_btn.setIcon(get_icon("reader", icon_col, 16))
         self.reader_btn.setIconSize(QSize(16, 16))
         self.reader_btn.setStyleSheet(btn_style)
-        self.reader_btn.setToolTip("Distraction-Free Reader Mode")
+        self.reader_btn.setToolTip("Mode Baca Bersih (Reader Mode)")
+        self.reader_btn.setAccessibleName("Mode Baca")
         self.reader_btn.clicked.connect(
             lambda: toggle_reader_mode(self._active_view()) if self._active_view() else None
         )
@@ -755,7 +791,8 @@ class MainWindow(QMainWindow):
         self.pip_btn.setIcon(get_icon("pip", icon_col, 16))
         self.pip_btn.setIconSize(QSize(16, 16))
         self.pip_btn.setStyleSheet(btn_style)
-        self.pip_btn.setToolTip("Floating Video Pop-Out (Picture-in-Picture)")
+        self.pip_btn.setToolTip("Pemutar Video Mengambang (PiP)")
+        self.pip_btn.setAccessibleName("Picture in Picture")
         self.pip_btn.clicked.connect(
             lambda: trigger_web_pip(self._active_view(), self.pip_window) if self._active_view() else None
         )
@@ -766,7 +803,8 @@ class MainWindow(QMainWindow):
         self.snap_btn.setIcon(get_icon("camera", icon_col, 16))
         self.snap_btn.setIconSize(QSize(16, 16))
         self.snap_btn.setStyleSheet(btn_style)
-        self.snap_btn.setToolTip("Webpage Snapshot & Screen Capture")
+        self.snap_btn.setToolTip("Tangkapan Layar Halaman")
+        self.snap_btn.setAccessibleName("Tangkapan Layar")
         self.snap_btn.clicked.connect(
             lambda: take_snapshot(self._active_view(), self) if self._active_view() else None
         )
@@ -780,8 +818,9 @@ class MainWindow(QMainWindow):
         self.theme_btn.setIconSize(QSize(16, 16))
         self.theme_btn.setStyleSheet(btn_style)
         self.theme_btn.setToolTip(
-            f"Ganti Tema: {'Beralih ke Light Mode' if is_dark else 'Beralih ke Dark Mode'}"
+            f"Ganti Tema: {'Beralih ke Mode Terang' if is_dark else 'Beralih ke Mode Gelap'}"
         )
+        self.theme_btn.setAccessibleName("Ganti Tema")
         self.theme_btn.clicked.connect(self.theme_manager.toggle_theme)
         layout.addWidget(self.theme_btn)
 
@@ -791,6 +830,7 @@ class MainWindow(QMainWindow):
         self.appearance_btn.setIconSize(QSize(16, 16))
         self.appearance_btn.setStyleSheet(btn_style)
         self.appearance_btn.setToolTip("Pengaturan Tampilan & Efek Visual")
+        self.appearance_btn.setAccessibleName("Pengaturan Tampilan")
         self.appearance_btn.clicked.connect(self._open_appearance_dialog)
         layout.addWidget(self.appearance_btn)
         self.winaero_btn = self.appearance_btn
@@ -809,7 +849,8 @@ class MainWindow(QMainWindow):
                 background-color: {btn_hover_bg};
             }}
         """)
-        self.extensions_btn.setToolTip("Ekstensi (Extensions Dropdown)")
+        self.extensions_btn.setToolTip("Ekstensi Terpasang")
+        self.extensions_btn.setAccessibleName("Ekstensi")
         self.extensions_btn.clicked.connect(self._show_extensions_dropdown)
         layout.addWidget(self.extensions_btn)
 
@@ -832,7 +873,8 @@ class MainWindow(QMainWindow):
                 background-color: {btn_hover_bg};
             }}
         """)
-        self.dots_menu_btn.setToolTip("Kustomisasi dan kontrol XBrowser (Titik Tiga)")
+        self.dots_menu_btn.setToolTip("Menu & Kontrol XBrowser")
+        self.dots_menu_btn.setAccessibleName("Menu Utama")
         self.dots_menu_btn.clicked.connect(self._show_chrome_3dots_menu)
         layout.addWidget(self.dots_menu_btn)
 
@@ -882,6 +924,200 @@ class MainWindow(QMainWindow):
 
         return sb
 
+    def _create_find_bar(self) -> QFrame:
+        bar = QFrame(self)
+        bar.setObjectName("XBrowserFindBar")
+        bar.setFixedHeight(38)
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(12, 4, 12, 4)
+        lay.setSpacing(6)
+
+        lbl = QLabel("Cari di halaman:")
+        lbl.setStyleSheet("font-size: 12px; font-weight: 600; background: transparent;")
+        lay.addWidget(lbl)
+
+        self.find_input = QLineEdit()
+        self.find_input.setPlaceholderText("Ketik kata kunci... (Enter = Berikutnya, Esc = Tutup)")
+        self.find_input.setMinimumWidth(220)
+        self.find_input.setMaximumWidth(360)
+        self.find_input.setAccessibleName("Cari teks di halaman")
+        self.find_input.textChanged.connect(lambda txt: self._run_find(txt, backward=False))
+        self.find_input.returnPressed.connect(lambda: self._run_find(self.find_input.text(), backward=False))
+        lay.addWidget(self.find_input)
+
+        self.find_prev_btn = QPushButton("Sebelumnya")
+        self.find_prev_btn.setAccessibleName("Hasil pencarian sebelumnya")
+        self.find_prev_btn.clicked.connect(lambda: self._run_find(self.find_input.text(), backward=True))
+        lay.addWidget(self.find_prev_btn)
+
+        self.find_next_btn = QPushButton("Berikutnya")
+        self.find_next_btn.setAccessibleName("Hasil pencarian berikutnya")
+        self.find_next_btn.clicked.connect(lambda: self._run_find(self.find_input.text(), backward=False))
+        lay.addWidget(self.find_next_btn)
+
+        self.find_status_lbl = QLabel("")
+        self.find_status_lbl.setStyleSheet("font-size: 11px; background: transparent;")
+        lay.addWidget(self.find_status_lbl)
+        lay.addStretch()
+
+        self.find_close_btn = QPushButton()
+        self.find_close_btn.setFixedSize(26, 26)
+        self.find_close_btn.setIcon(get_icon("close", "#94a3b8", 13))
+        self.find_close_btn.setToolTip("Tutup Pencarian (Esc)")
+        self.find_close_btn.setAccessibleName("Tutup Pencarian")
+        self.find_close_btn.clicked.connect(self._close_find_bar)
+        lay.addWidget(self.find_close_btn)
+
+        self._apply_find_bar_theme(self.theme_manager.is_dark, bar=bar)
+        return bar
+
+    def _apply_find_bar_theme(self, is_dark: bool, bar: Optional[QFrame] = None) -> None:
+        target = bar or getattr(self, "find_bar", None)
+        if not target:
+            return
+        bg = "#0f172a" if is_dark else "#f1f5f9"
+        border = "#334155" if is_dark else "#cbd5e1"
+        txt = "#f8fafc" if is_dark else "#0f172a"
+        inp_bg = "#1e293b" if is_dark else "#ffffff"
+        btn_bg = "#1e293b" if is_dark else "#ffffff"
+        target.setStyleSheet(f"""
+            QFrame#XBrowserFindBar {{
+                background-color: {bg};
+                border-bottom: 1px solid {border};
+            }}
+            QLabel {{
+                color: {txt};
+                background: transparent;
+            }}
+            QLineEdit {{
+                background-color: {inp_bg};
+                color: {txt};
+                border: 1px solid {border};
+                border-radius: 6px;
+                padding: 3px 8px;
+                font-size: 12px;
+            }}
+            QPushButton {{
+                background-color: {btn_bg};
+                color: {txt};
+                border: 1px solid {border};
+                border-radius: 6px;
+                padding: 3px 10px;
+                font-size: 11px;
+            }}
+            QPushButton:hover {{
+                border-color: #38bdf8;
+            }}
+        """)
+
+    def _open_find_bar(self) -> None:
+        if hasattr(self, "find_bar"):
+            self.find_bar.show()
+            self.find_input.setFocus()
+            self.find_input.selectAll()
+
+    def _close_find_bar(self) -> None:
+        if hasattr(self, "find_bar"):
+            self.find_bar.hide()
+        v = self._active_view()
+        if v:
+            v.findText("")
+            v.setFocus()
+        if hasattr(self, "find_status_lbl"):
+            self.find_status_lbl.setText("")
+
+    def _run_find(self, text: str, backward: bool = False) -> None:
+        v = self._active_view()
+        if not v:
+            return
+        if not text:
+            v.findText("")
+            self.find_status_lbl.setText("")
+            return
+        from PyQt6.QtWebEngineCore import QWebEnginePage
+        flags = QWebEnginePage.FindFlag.FindBackward if backward else QWebEnginePage.FindFlag(0)
+
+        def _on_found(result):
+            if hasattr(result, "activeMatch") and hasattr(result, "numberOfMatches"):
+                total = result.numberOfMatches()
+                active = result.activeMatch()
+                self.find_status_lbl.setText(f"{active}/{total}" if total > 0 else "Tidak ditemukan")
+            elif isinstance(result, bool):
+                self.find_status_lbl.setText("" if result else "Tidak ditemukan")
+
+        v.findText(text, flags, _on_found)
+
+    def show_toast(self, message: str, duration_ms: int = 2400) -> None:
+        if not hasattr(self, "toast_banner"):
+            return
+        self.toast_banner.setText(message)
+        self.toast_banner.adjustSize()
+        tw = max(220, min(self.width() - 40, self.toast_banner.sizeHint().width() + 28))
+        th = max(34, self.toast_banner.sizeHint().height() + 8)
+        self.toast_banner.setGeometry(
+            (self.width() - tw) // 2,
+            max(12, self.height() - th - 36),
+            tw,
+            th,
+        )
+        self.toast_banner.show()
+        self.toast_banner.raise_()
+        self._toast_timer.start(duration_ms)
+
+    def _focus_omnibox(self) -> None:
+        if hasattr(self, "url_input"):
+            self.url_input.setFocus()
+            self.url_input.selectAll()
+
+    def _cycle_tab(self, delta: int = 1) -> None:
+        count = len(self.tab_widget.tabs_data)
+        if count <= 1:
+            return
+        cur = self.tab_widget.stack.currentIndex()
+        self.tab_widget.switch_to_tab((cur + delta) % count)
+
+    def _jump_to_tab(self, idx: int) -> None:
+        count = len(self.tab_widget.tabs_data)
+        if count == 0:
+            return
+        target = count - 1 if idx == -1 else idx
+        if 0 <= target < count:
+            self.tab_widget.switch_to_tab(target)
+
+    def _bookmark_current_page(self) -> None:
+        v = self._active_view()
+        if not v:
+            return
+        url_str = v.url().toString()
+        if not url_str or url_str.startswith("xbrowser://"):
+            self.show_toast("Halaman internal tidak perlu di-bookmark.")
+            return
+        title = (v.title() or url_str).strip()
+        self.settings.add_bookmark(title, url_str)
+        if hasattr(self, "bookmark_bar"):
+            self.bookmark_bar.refresh_bookmarks()
+        self.show_toast(f"Bookmark disimpan: {title[:36]}")
+
+    def _hard_reload_active(self) -> None:
+        v = self._active_view()
+        if v and hasattr(v, "page"):
+            from PyQt6.QtWebEngineCore import QWebEnginePage
+            v.page().triggerAction(QWebEnginePage.WebAction.ReloadAndBypassCache)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # Keep URL bar spacious on narrow windows while preserving buttons on desktop
+        minimalist = self.settings.get("appearance", "minimalist_toolbar", True)
+        is_narrow = self.width() < 980
+        for btn_name in ("reader_btn", "pip_btn", "snap_btn", "appearance_btn"):
+            btn = getattr(self, btn_name, None)
+            if btn:
+                btn.setVisible(not minimalist and not is_narrow)
+        if hasattr(self, "toast_banner") and self.toast_banner.isVisible():
+            tw = self.toast_banner.width()
+            th = self.toast_banner.height()
+            self.toast_banner.move((self.width() - tw) // 2, max(12, self.height() - th - 36))
+
     def _setup_shortcuts(self) -> None:
         QShortcut(QKeySequence("Ctrl+="), self, lambda: self._active_view().zoom_in() if self._active_view() else None)
         QShortcut(QKeySequence("Ctrl++"), self, lambda: self._active_view().zoom_in() if self._active_view() else None)
@@ -889,6 +1125,22 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+0"), self, lambda: self._active_view().reset_zoom() if self._active_view() else None)
         QShortcut(QKeySequence("Ctrl+T"), self, lambda: self.tab_widget.add_new_tab())
         QShortcut(QKeySequence("Ctrl+W"), self, lambda: self.tab_widget.close_tab(self.tab_widget.stack.currentIndex()))
+        QShortcut(QKeySequence("Ctrl+L"), self, self._focus_omnibox)
+        QShortcut(QKeySequence("Alt+D"), self, self._focus_omnibox)
+        QShortcut(QKeySequence("Ctrl+R"), self, lambda: self._active_view().reload() if self._active_view() else None)
+        QShortcut(QKeySequence("F5"), self, lambda: self._active_view().reload() if self._active_view() else None)
+        QShortcut(QKeySequence("Ctrl+Shift+R"), self, self._hard_reload_active)
+        QShortcut(QKeySequence("Alt+Left"), self, lambda: self._active_view().back() if self._active_view() else None)
+        QShortcut(QKeySequence("Alt+Right"), self, lambda: self._active_view().forward() if self._active_view() else None)
+        QShortcut(QKeySequence("Ctrl+Tab"), self, lambda: self._cycle_tab(1))
+        QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, lambda: self._cycle_tab(-1))
+        for n in range(1, 9):
+            QShortcut(QKeySequence(f"Ctrl+{n}"), self, lambda i=n - 1: self._jump_to_tab(i))
+        QShortcut(QKeySequence("Ctrl+9"), self, lambda: self._jump_to_tab(-1))
+        QShortcut(QKeySequence("Ctrl+F"), self, self._open_find_bar)
+        QShortcut(QKeySequence("Escape"), self, self._close_find_bar)
+        QShortcut(QKeySequence("Ctrl+J"), self, self._open_downloads_dialog)
+        QShortcut(QKeySequence("Ctrl+D"), self, self._bookmark_current_page)
         QShortcut(QKeySequence("F12"), self, self._toggle_devtools)
         QShortcut(QKeySequence("Ctrl+Shift+I"), self, self._toggle_devtools)
         QShortcut(QKeySequence("Ctrl+U"), self, self._view_active_source)
@@ -1348,7 +1600,7 @@ class MainWindow(QMainWindow):
         popover.show()
 
     def _open_tor_circuit(self) -> None:
-        dlg = TorCircuitDialog(self.tor_engine, self)
+        dlg = TorCircuitDialog(self.tor_engine, self, is_dark=self.theme_manager.is_dark)
         dlg.exec()
 
     def _on_tor_status_changed(self, connected: bool, msg: str) -> None:

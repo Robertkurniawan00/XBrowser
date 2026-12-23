@@ -426,21 +426,40 @@ class TorEngine(QObject):
 
 
 class TorCircuitDialog(QDialog):
-    def __init__(self, tor_engine: TorEngine, parent=None):
+    def __init__(self, tor_engine: TorEngine, parent=None, is_dark: Optional[bool] = None):
         super().__init__(parent)
         self.tor = tor_engine
+        if is_dark is None:
+            try:
+                from src.theme import ThemeManager
+                is_dark = ThemeManager.get_instance().is_dark
+            except Exception:
+                is_dark = True
+        self.is_dark = bool(is_dark)
         self.setWindowTitle("Pusat Koneksi Tor Asli (Real Tor Network)")
-        self.setFixedSize(540, 560)
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #0b1120;
-                color: #f8fafc;
+        self.setMinimumSize(500, 520)
+        self.resize(540, 560)
+
+        bg = "#0b1120" if self.is_dark else "#f8fafc"
+        fg = "#f8fafc" if self.is_dark else "#0f172a"
+        sub = "#e2e8f0" if self.is_dark else "#334155"
+        inp = "#1e293b" if self.is_dark else "#ffffff"
+        bd = "#334155" if self.is_dark else "#cbd5e1"
+        log_bg = "#030712" if self.is_dark else "#f1f5f9"
+        log_fg = "#94a3b8" if self.is_dark else "#334155"
+        log_bd = "#1f2937" if self.is_dark else "#cbd5e1"
+
+        self.setStyleSheet(f"""
+            QDialog {{
+                background-color: {bg};
+                color: {fg};
                 font-family: 'Segoe UI', sans-serif;
-            }
-            QLabel {
-                color: #e2e8f0;
-            }
-            QPushButton {
+            }}
+            QLabel {{
+                color: {sub};
+                background: transparent;
+            }}
+            QPushButton {{
                 background-color: #7c3aed;
                 color: white;
                 font-weight: bold;
@@ -448,38 +467,38 @@ class TorCircuitDialog(QDialog):
                 border-radius: 6px;
                 padding: 8px 16px;
                 font-size: 12px;
-            }
-            QPushButton:hover {
+            }}
+            QPushButton:hover {{
                 background-color: #6d28d9;
-            }
-            QComboBox {
-                background-color: #1e293b;
-                color: #f8fafc;
-                border: 1px solid #334155;
+            }}
+            QComboBox {{
+                background-color: {inp};
+                color: {fg};
+                border: 1px solid {bd};
                 border-radius: 6px;
                 padding: 6px 10px;
                 font-size: 12px;
-            }
-            QProgressBar {
-                background-color: #1e293b;
-                border: 1px solid #334155;
+            }}
+            QProgressBar {{
+                background-color: {inp};
+                border: 1px solid {bd};
                 border-radius: 6px;
                 text-align: center;
-                color: white;
+                color: {fg};
                 font-weight: bold;
-            }
-            QProgressBar::chunk {
+            }}
+            QProgressBar::chunk {{
                 background-color: #7c3aed;
                 border-radius: 5px;
-            }
-            QTextEdit {
-                background-color: #030712;
-                color: #94a3b8;
+            }}
+            QTextEdit {{
+                background-color: {log_bg};
+                color: {log_fg};
                 font-family: 'Consolas', monospace;
                 font-size: 11px;
-                border: 1px solid #1f2937;
+                border: 1px solid {log_bd};
                 border-radius: 6px;
-            }
+            }}
         """)
         self._build_ui()
         self._bind_signals()
@@ -495,7 +514,14 @@ class TorCircuitDialog(QDialog):
         icon_lbl = QLabel()
         icon_lbl.setPixmap(get_icon("onion", "#a78bfa", 28).pixmap(28, 28))
         title = QLabel("Tor Anonymity & Onion Center")
-        title.setStyleSheet("font-size: 17px; font-weight: bold; color: #a78bfa;")
+        card_bg = "#161f30" if self.is_dark else "#ffffff"
+        card_bd = "#2e3b52" if self.is_dark else "#cbd5e1"
+        txt_pri = "#f8fafc" if self.is_dark else "#0f172a"
+        txt_mut = "#94a3b8" if self.is_dark else "#64748b"
+        accent_lbl = "#a78bfa" if self.is_dark else "#6d28d9"
+        accent_blue = "#38bdf8" if self.is_dark else "#0284c7"
+
+        title.setStyleSheet(f"font-size: 17px; font-weight: bold; color: {accent_lbl};")
         header.addWidget(icon_lbl)
         header.addWidget(title)
         header.addStretch()
@@ -509,13 +535,13 @@ class TorCircuitDialog(QDialog):
 
         card = QFrame()
         card.setStyleSheet(
-            "background-color: #161f30; border: 1px solid #2e3b52; border-radius: 10px; padding: 14px;"
+            f"background-color: {card_bg}; border: 1px solid {card_bd}; border-radius: 10px; padding: 14px;"
         )
         card_l = QVBoxLayout(card)
         card_l.setSpacing(8)
 
         self.status_detail_lbl = QLabel("Status: Nonaktif (Koneksi Langsung)")
-        self.status_detail_lbl.setStyleSheet("font-size: 13px; font-weight: bold; color: #f8fafc;")
+        self.status_detail_lbl.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {txt_pri}; border: none;")
         card_l.addWidget(self.status_detail_lbl)
 
         self.progress_bar = QProgressBar()
@@ -528,28 +554,28 @@ class TorCircuitDialog(QDialog):
         daemon_lbl = QLabel(
             f"Tor Binary: {bin_status} | Socks: {self.tor.proxy_port} | Control: {self.tor.control_port}"
         )
-        daemon_lbl.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        daemon_lbl.setStyleSheet(f"color: {txt_mut}; font-size: 11px; border: none;")
         info_row.addWidget(daemon_lbl)
         card_l.addLayout(info_row)
         layout.addWidget(card)
 
         ip_card = QFrame()
         ip_card.setStyleSheet(
-            "background-color: #161f30; border: 1px solid #2e3b52; border-radius: 10px; padding: 14px;"
+            f"background-color: {card_bg}; border: 1px solid {card_bd}; border-radius: 10px; padding: 14px;"
         )
         ip_l = QVBoxLayout(ip_card)
         ip_l.setSpacing(6)
 
         ip_title = QLabel("Verifikasi IP Publik (Real Exit Node):")
-        ip_title.setStyleSheet("font-size: 12px; font-weight: bold; color: #38bdf8;")
+        ip_title.setStyleSheet(f"font-size: 12px; font-weight: bold; color: {accent_blue}; border: none;")
         ip_l.addWidget(ip_title)
 
         ip_h = QHBoxLayout()
         self.ip_val_lbl = QLabel(self.tor.last_verified_ip if self.tor.last_verified_ip else "Belum diperiksa")
         self.ip_val_lbl.setStyleSheet(
-            "font-family: Consolas; font-size: 15px; font-weight: bold; color: #22c55e;"
+            "font-family: Consolas; font-size: 15px; font-weight: bold; color: #22c55e; border: none;"
             if self.tor.is_connected
-            else "font-family: Consolas; font-size: 15px; color: #f8fafc;"
+            else f"font-family: Consolas; font-size: 15px; color: {txt_pri}; border: none;"
         )
         ip_h.addWidget(self.ip_val_lbl, 1)
 
@@ -564,7 +590,7 @@ class TorCircuitDialog(QDialog):
             if self.tor.is_connected
             else "Trafik web terhubung langsung ke ISP tanpa enkripsi Tor."
         )
-        self.tor_verified_lbl.setStyleSheet("font-size: 11px; color: #94a3b8;")
+        self.tor_verified_lbl.setStyleSheet(f"font-size: 11px; color: {txt_mut}; border: none;")
         ip_l.addWidget(self.tor_verified_lbl)
         layout.addWidget(ip_card)
 
@@ -606,7 +632,7 @@ class TorCircuitDialog(QDialog):
         layout.addLayout(sec_row)
 
         log_header = QLabel("Log Aktivitas Tor Daemon:")
-        log_header.setStyleSheet("font-size: 11px; color: #94a3b8;")
+        log_header.setStyleSheet(f"font-size: 11px; color: {txt_mut};")
         layout.addWidget(log_header)
 
         self.log_text = QTextEdit()
@@ -615,7 +641,9 @@ class TorCircuitDialog(QDialog):
         layout.addWidget(self.log_text)
 
         close_btn = QPushButton("Tutup")
-        close_btn.setStyleSheet("background-color: #334155;")
+        c_bg = "#334155" if self.is_dark else "#e2e8f0"
+        c_fg = "#f8fafc" if self.is_dark else "#0f172a"
+        close_btn.setStyleSheet(f"background-color: {c_bg}; color: {c_fg};")
         close_btn.clicked.connect(self.accept)
         layout.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignRight)
 

@@ -28,6 +28,17 @@ from src.devtools import DevToolsManager
 from src.memory_saver import MemorySaverManager
 
 
+_SHARED_GLASS_ENGINE = None
+
+
+def _get_shared_glass_engine():
+    global _SHARED_GLASS_ENGINE
+    if _SHARED_GLASS_ENGINE is None:
+        from src.fluent_glass import FluentGlassEngine
+        _SHARED_GLASS_ENGINE = FluentGlassEngine()
+    return _SHARED_GLASS_ENGINE
+
+
 class TabButton(QFrame):
     clicked = pyqtSignal()
     close_requested = pyqtSignal()
@@ -50,8 +61,7 @@ class TabButton(QFrame):
         self._setup_style()
 
     def _setup_style(self) -> None:
-        from src.fluent_glass import FluentGlassEngine
-        glass = FluentGlassEngine()
+        glass = _get_shared_glass_engine()
         style = glass.get_tab_style(self.is_active, self.is_dark)
         bg = style["bg"]
         border = style["border"]
@@ -103,9 +113,12 @@ class TabButton(QFrame):
         self.icon_lbl.setPixmap(get_icon("globe", "#94a3b8", 16).pixmap(16, 16))
         layout.addWidget(self.icon_lbl)
 
-        self.snooze_lbl = QLabel("💤")
-        self.snooze_lbl.setStyleSheet("font-size: 11px; background: transparent;")
+        self.snooze_lbl = QLabel()
+        self.snooze_lbl.setFixedSize(14, 14)
+        self.snooze_lbl.setPixmap(get_icon("moon", "#94a3b8", 12).pixmap(12, 12))
+        self.snooze_lbl.setStyleSheet("background: transparent;")
         self.snooze_lbl.setToolTip("Tab ini tertidur untuk menghemat RAM (Klik untuk membangunkan)")
+        self.snooze_lbl.setAccessibleName("Tab tertidur")
         self.snooze_lbl.hide()
         layout.addWidget(self.snooze_lbl)
 
@@ -118,6 +131,8 @@ class TabButton(QFrame):
         self.audio_btn.setIcon(get_icon("speaker", "#22c55e", 14))
         self.audio_btn.setIconSize(QSize(14, 14))
         self.audio_btn.setStyleSheet("background: transparent; border: none;")
+        self.audio_btn.setToolTip("Bisukan / Nyalakan Suara Tab")
+        self.audio_btn.setAccessibleName("Kontrol suara tab")
         self.audio_btn.hide()
         self.audio_btn.clicked.connect(self.mute_toggled.emit)
         layout.addWidget(self.audio_btn)
@@ -126,6 +141,8 @@ class TabButton(QFrame):
         self.close_btn.setFixedSize(20, 20)
         self.close_btn.setIcon(get_icon("close", "#94a3b8", 12))
         self.close_btn.setIconSize(QSize(12, 12))
+        self.close_btn.setToolTip("Tutup Tab (Ctrl+W)")
+        self.close_btn.setAccessibleName("Tutup tab")
         self.close_btn.setStyleSheet("""
             QPushButton {
                 background: transparent;
@@ -144,9 +161,10 @@ class TabButton(QFrame):
         short = title if len(title) <= 20 else title[:18] + "..."
         self.title_lbl.setText(short)
         if self.is_sleeping:
-            self.setToolTip(f"{title} (💤 Tertidur - Klik untuk membangunkan)")
+            self.setToolTip(f"{title} (Tertidur - Klik untuk membangunkan)")
         else:
             self.setToolTip(title)
+        self.setAccessibleName(title)
 
     def set_icon(self, icon: QIcon) -> None:
         if not icon.isNull():
@@ -167,7 +185,7 @@ class TabButton(QFrame):
                 self.snooze_lbl.hide()
         self._setup_style()
         if sleeping:
-            self.setToolTip(f"{self.raw_title} (💤 Tertidur - Klik untuk membangunkan)")
+            self.setToolTip(f"{self.raw_title} (Tertidur - Klik untuk membangunkan)")
         else:
             self.setToolTip(self.raw_title)
 
